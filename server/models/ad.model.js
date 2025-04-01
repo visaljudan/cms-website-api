@@ -7,6 +7,11 @@ const adSchema = new mongoose.Schema(
       ref: "Advertiser",
       required: true,
     },
+    adPlacementId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "AdPlacement",
+      required: true,
+    },
     title: {
       type: String,
       required: true,
@@ -22,17 +27,14 @@ const adSchema = new mongoose.Schema(
     },
     targetUrl: {
       type: String,
-      required: true,
     },
     type: {
       type: String,
       enum: ["banner", "video", "popup", "native"],
-      required: true,
     },
     placement: {
       type: String,
       enum: ["header", "sidebar", "footer", "article", "popup"],
-      required: true,
     },
     status: {
       type: String,

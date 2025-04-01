@@ -16,10 +16,15 @@ const roleSchema = new mongoose.Schema(
     },
     description: {
       type: String,
-      unique: false,
       required: false,
       trim: true,
     },
+    permissions: [
+      {
+        resource: String,
+        actions: [String],
+      },
+    ],
     status: {
       type: String,
       enum: ["active", "inactive"],

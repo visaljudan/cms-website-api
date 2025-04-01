@@ -10,7 +10,7 @@ const articleTrackingSchema = new mongoose.Schema(
     userId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
-      default: null, // Can be null for guest users
+      default: null,
     },
     eventType: {
       type: String,
@@ -24,6 +24,10 @@ const articleTrackingSchema = new mongoose.Schema(
     userAgent: {
       type: String,
       required: true,
+    },
+    metadata: {
+      type: Object,
+      default: {},
     },
   },
   { timestamps: true }

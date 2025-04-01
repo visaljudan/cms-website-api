@@ -22,6 +22,9 @@ import adRouter from "./routes/ad.route.js";
 import adTrackingRouter from "./routes/adTracking.route.js";
 import articleTrackingRouter from "./routes/articleTracking.route.js";
 import saveRouter from "./routes/save.route.js";
+import adPlacementRouter from "./routes/adPlacement.route.js";
+import likeCommentRouter from "./routes/likeComment.route.js";
+import contactRouter from "./routes/contact.route.js";
 
 dotenv.config();
 const app = express();
@@ -74,7 +77,10 @@ app.use("/api/v1/advertisers", advertiserRouter);
 app.use("/api/v1/ads", adRouter);
 app.use("/api/v1/ads", adTrackingRouter);
 app.use("/api/v1/articles", articleTrackingRouter);
-app.use("/api/v1/save", saveRouter);
+app.use("/api/v1/saves", saveRouter);
+app.use("/api/v1/ad-placements", adPlacementRouter);
+app.use("/api/v1/like-comments", likeCommentRouter);
+app.use("/api/v1/contacts", contactRouter);
 
 app.get("/socket-io", (req, res) => {
   sendSuccess(res, 200, "Socket.IO Server is running");

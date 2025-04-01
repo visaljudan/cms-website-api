@@ -1,64 +1,10 @@
 import mongoose from "mongoose";
 import Article from "../models/article.model.js";
-// import slugify from "slugify";
+import Category from "../models/category.model.js";
+import { formatArticle, sendError, sendSuccess } from "../utils/response.js";
 import { emitArticleEvent } from "../utils/socketioFunctions.js";
-import { sendError, sendSuccess } from "../utils/response.js";
+import User from "../models/user.model.js";
 
-/**
- * @swagger
- * /api/v1/articles:
- *   post:
- *     summary: Create a new article
- *     tags: [Articles]
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             type: object
- *             required:
- *               - userId
- *               - categoryId
- *               - title
- *               - content
- *               - thumbnail
- *             properties:
- *               userId:
- *                 type: string
- *                 description: User's ID
- *               categoryId:
- *                 type: string
- *                 description: Category's ID
- *               title:
- *                 type: string
- *                 description: Article title
- *               content:
- *                 type: string
- *                 description: Article content
- *               excerpt:
- *                 type: string
- *                 description: Short summary of the article
- *               tags:
- *                 type: array
- *                 items:
- *                   type: string
- *                 description: List of tags
- *               thumbnail:
- *                 type: string
- *                 description: URL of the article thumbnail
- *               status:
- *                 type: string
- *                 enum: [draft, published, archived]
- *               isFeatured:
- *                 type: boolean
- *     responses:
- *       201:
- *         description: Article created successfully
- *       400:
- *         description: Bad request
- *       409:
- *         description: Article title already exists
- */
 export const createArticle = async (req, res, next) => {
   try {
     const {
@@ -73,49 +19,64 @@ export const createArticle = async (req, res, next) => {
     } = req.body;
     const userId = req.user._id;
 
+    console.log(excerpt);
+    // Category ID
+    if (!categoryId) {
+      return sendError(res, 400, "Title is required.");
+    }
+    if (!mongoose.Types.ObjectId.isValid(categoryId)) {
+      return sendError(res, 400, "Invalid Category ID format.");
+    }
+    const category = await Category.findById(categoryId);
+    if (!category) {
+      return sendError(res, 404, "Category not found.");
+    }
+
+    // Title
     if (!title) {
-      return sendError(res, 400, "Title is required to create an article");
+      return sendError(res, 400, "Title is required");
     }
 
+    // Content
     if (!content) {
-      return sendError(res, 400, "Content is required to create an article");
+      return sendError(res, 400, "Content is required.");
     }
 
-    if (!thumbnail) {
-      return sendError(res, 400, "Thumbnail is required to create an article");
+    // Excerpt
+    if (!excerpt) {
+      return sendError(res, 400, "Excerpt is required.");
     }
 
+    // Tags
     if (!tags) {
-      return sendError(
-        res,
-        400,
-        "Tag is required to create an article at less one"
-      );
+      return sendError(res, 400, "Tag is required at less one");
     }
 
-    if (!userId || !categoryId) {
-      return sendError(
-        res,
-        400,
-        "User ID and Category ID are required to create an article"
-      );
+    // Thumbnail
+    if (!thumbnail) {
+      return sendError(res, 400, "Thumbnail is required.");
     }
 
+    // Status
     if (status && !["draft", "published", "archived"].includes(status)) {
       return sendError(
         res,
         400,
-        "Status must be 'draft', 'published', or 'archived'"
+        "Status must be 'draft', 'published', or 'archived'."
       );
     }
+    const newArticleStatus = status || "draft";
 
+    // Article ID
     const lastArticle = await Article.findOne()
       .sort({ articleId: -1 })
       .select("articleId");
     const newArticleId = lastArticle ? lastArticle.articleId + 1 : 1;
 
-    const newArticleStatus = status || "draft";
+    // Is Feature
+    const newArticleIsFeatured = isFeatured || false;
 
+    // New Article
     const article = new Article({
       articleId: newArticleId,
       userId,
@@ -126,164 +87,62 @@ export const createArticle = async (req, res, next) => {
       tags,
       thumbnail,
       status: newArticleStatus,
-      isFeatured: isFeatured || false,
+      isFeatured: newArticleIsFeatured,
       publishedAt: newArticleStatus === "published" ? new Date() : null,
     });
-
     await article.save();
 
-    emitArticleEvent("articleCreated", article);
+    // **Increment User's Article Count**
+    await User.findByIdAndUpdate(userId, { $inc: { articleCount: 1 } });
 
-    return sendSuccess(res, 201, "Article created successfully", article);
+    // **Increment Category Article Count**
+    await Category.findByIdAndUpdate(categoryId, { $inc: { articleCount: 1 } });
+
+    const populatedArticle = await Article.findById(article._id)
+      .populate("userId", "name avatar")
+      .populate("categoryId", "name slug");
+
+    // Socket event
+    emitArticleEvent("articleCreated", populatedArticle);
+
+    return sendSuccess(
+      res,
+      201,
+      "Article created successfully",
+      formatArticle(populatedArticle._doc)
+    );
   } catch (error) {
     next(error);
   }
 };
 
-/**
- * @swagger
- * /api/v1/articles:
- *   get:
- *     summary: Get a list of articles
- *     description: Fetch a list of articles with pagination, sorting, and search options.
- *     tags:
- *       - Articles
- *     parameters:
- *       - in: query
- *         name: page
- *         schema:
- *           type: integer
- *           default: 1
- *         description: Page number for pagination
- *       - in: query
- *         name: limit
- *         schema:
- *           type: integer
- *           default: 10
- *         description: Number of articles per page
- *       - in: query
- *         name: sort
- *         schema:
- *           type: string
- *           default: createdAt
- *         description: Field to sort the articles by
- *       - in: query
- *         name: order
- *         schema:
- *           type: string
- *           enum: [asc, desc]
- *           default: desc
- *         description: Sorting order (ascending or descending)
- *       - in: query
- *         name: search
- *         schema:
- *           type: string
- *         description: Search query to filter articles by title, slug, content, or tags
- *     responses:
- *       200:
- *         description: A list of articles
- *         content:
- *           application/json:
- *             schema:
- *               type: object
- *               properties:
- *                 total:
- *                   type: integer
- *                   description: Total number of articles
- *                 page:
- *                   type: integer
- *                   description: Current page number
- *                 limit:
- *                   type: integer
- *                   description: Number of articles per page
- *                 data:
- *                   type: array
- *                   items:
- *                     type: object
- *                     properties:
- *                       _id:
- *                         type: string
- *                         description: Article ID
- *                       title:
- *                         type: string
- *                         description: Title of the article
- *                       slug:
- *                         type: string
- *                         description: Slug of the article
- *                       content:
- *                         type: string
- *                         description: Content of the article
- *                       tags:
- *                         type: array
- *                         items:
- *                           type: string
- *                         description: Tags associated with the article
- *                       userId:
- *                         type: object
- *                         properties:
- *                           _id:
- *                             type: string
- *                             description: User ID of the author
- *                           name:
- *                             type: string
- *                             description: Name of the author
- *                       categoryId:
- *                         type: object
- *                         properties:
- *                           _id:
- *                             type: string
- *                             description: Category ID
- *                           name:
- *                             type: string
- *                             description: Name of the category
- *                       createdAt:
- *                         type: string
- *                         format: date-time
- *                         description: Date and time when the article was created
- *                       updatedAt:
- *                         type: string
- *                         format: date-time
- *                         description: Date and time when the article was last updated
- *       500:
- *         description: Internal server error
- */
-
 export const getArticles = async (req, res, next) => {
   try {
-    const categoryId = req.query.categoryId || req.params.categoryId;
-    const userId = req.query.userId || req.params.userId;
-    const status = req.query.status || req.params.status;
-
-    if (categoryId && !mongoose.Types.ObjectId.isValid(categoryId)) {
-      return sendError(res, 400, "Invalid categoryId");
-    }
-
-    if (userId && !mongoose.Types.ObjectId.isValid(userId)) {
-      return sendError(res, 400, "Invalid userId");
-    }
-
     const {
       page = 1,
       limit = 10,
       sort = "createdAt",
       order = "desc",
       search = "",
+      articleId,
+      userId,
+      categoryId,
+      categorySlug,
+      status,
     } = req.query;
+
+    // User ID
+    if (userId && !mongoose.Types.ObjectId.isValid(userId)) {
+      return sendError(res, 400, "Invalid User ID format.");
+    }
+
+    // Category ID
+    if (categoryId && !mongoose.Types.ObjectId.isValid(categoryId)) {
+      return sendError(res, 400, "Invalid Category ID format.");
+    }
 
     const skip = (page - 1) * limit;
     const query = {};
-
-    if (categoryId) {
-      query.categoryId = new mongoose.Types.ObjectId(categoryId);
-    }
-
-    if (userId) {
-      query.userId = new mongoose.Types.ObjectId(userId);
-    }
-
-    if (status) {
-      query.status = status;
-    }
 
     if (search) {
       query.$or = [
@@ -293,12 +152,37 @@ export const getArticles = async (req, res, next) => {
       ];
     }
 
+    if (articleId) {
+      query.articleId = articleId;
+    }
+
+    if (userId) {
+      query.userId = userId;
+    }
+
+    if (categoryId) {
+      query.categoryId = categoryId;
+    }
+
+    if (categorySlug) {
+      const category = await Category.findOne({ slug: categorySlug });
+      console.log(category);
+      if (!category) {
+        return sendError(res, 404, "Category not found");
+      }
+      query.categoryId = category._id;
+    }
+
+    if (status) {
+      query.status = status;
+    }
+
     const articles = await Article.find(query)
+      .populate("userId", "name avatar")
+      .populate("categoryId", "name slug")
       .sort({ [sort]: order === "desc" ? -1 : 1 })
       .skip(skip)
-      .limit(Number(limit))
-      .populate("userId", "name username avatar")
-      .populate("categoryId", "name");
+      .limit(Number(limit));
 
     const total = await Article.countDocuments(query);
 
@@ -306,10 +190,9 @@ export const getArticles = async (req, res, next) => {
       total,
       page: Number(page),
       limit: Number(limit),
-      data: articles,
+      data: articles.map(formatArticle),
     });
   } catch (error) {
-    console.error(error); // Log the error
     next(error);
   }
 };
@@ -318,24 +201,29 @@ export const getArticle = async (req, res, next) => {
   try {
     const { id } = req.params;
 
-    if (!mongoose.Types.ObjectId.isValid(id)) {
-      return sendError(res, 400, "Invalid article ID format");
+    let article;
+
+    if (mongoose.Types.ObjectId.isValid(id)) {
+      article = await Article.findById(id);
     }
 
-    const article = await Article.findById(id);
     if (!article) {
-      return sendError(res, 404, "Article not found");
+      article = await Article.findOne({ articleId: id });
+    }
+
+    if (!article) {
+      return sendError(res, 404, "Article not found.");
     }
 
     const populateArticle = await Article.findById(article._id)
       .populate("userId", "name avatar")
-      .populate("categoryId", "name");
+      .populate("categoryId", "name slug");
 
     return sendSuccess(
       res,
       200,
-      "Article details fetched successfully",
-      populateArticle
+      "Article details fetched successfully.",
+      formatArticle(populateArticle._doc)
     );
   } catch (error) {
     next(error);
@@ -354,74 +242,87 @@ export const updateArticle = async (req, res, next) => {
       thumbnail,
       status,
       isFeatured,
-      slug,
     } = req.body;
 
+    // Article ID
     if (!mongoose.Types.ObjectId.isValid(id)) {
-      return sendError(res, 400, "Invalid article ID format.");
+      return sendError(res, 400, "Invalid Article ID format.");
     }
-
     const article = await Article.findById(id);
     if (!article) {
       return sendError(res, 404, "Article not found.");
     }
 
-    // Check for duplicate slug
-    if (slug && slug !== article.slug) {
-      const existingSlug = await Article.findOne({ slug });
-      if (existingSlug) {
-        return sendError(res, 409, "Slug already exists.");
-      }
-      article.slug = slug;
-    }
-
-    // Update fields if provided
-    if (title) {
-      article.title = title;
-    }
-
-    if (content) {
-      article.content = content;
-    }
-
-    if (excerpt) {
-      article.excerpt = excerpt;
-    }
-
-    if (thumbnail) {
-      article.thumbnail = thumbnail;
-    }
-
-    if (status) {
-      article.status = status;
-    }
-
-    if (typeof isFeatured === "boolean") {
-      article.isFeatured = isFeatured;
-    }
-
-    if (tags) {
-      article.tags = tags;
-    }
-
+    // Category ID
     if (categoryId) {
       if (!mongoose.Types.ObjectId.isValid(categoryId)) {
-        return sendError(res, 400, "Invalid category ID format.");
+        return sendError(res, 400, "Invalid Category ID format.");
+      }
+      const category = await Category.findById(categoryId);
+      if (!category) {
+        return sendError(res, 404, "Category not found.");
       }
       article.categoryId = categoryId;
     }
 
+    // Title
+    if (title) {
+      article.title = title;
+    }
+
+    // Content
+    if (content) {
+      article.content = content;
+    }
+
+    // Except
+    if (excerpt) {
+      article.excerpt = excerpt;
+    }
+
+    // Tags
+    if (tags) {
+      article.tags = tags;
+    }
+
+    // Thumbnail
+    if (thumbnail) {
+      article.thumbnail = thumbnail;
+    }
+
+    // Status
+    if (status && !["draft", "published", "archived"].includes(status)) {
+      return sendError(
+        res,
+        400,
+        "Status must be 'draft', 'published', or 'archived'."
+      );
+    }
+    if (status) {
+      article.status = status;
+    }
+
+    // Is Feature
+    if (typeof isFeatured === "boolean") {
+      article.isFeatured = isFeatured;
+    }
+
+    // Update article
     await article.save();
 
+    //Populate
     const populatedArticle = await Article.findById(article._id)
       .populate("categoryId", "name slug")
       .populate("userId", "name username avatar");
+
+    // Socket Event
+    emitArticleEvent("articleUpdated", populatedArticle);
 
     return sendSuccess(
       res,
       200,
       "Article updated successfully",
-      populatedArticle
+      formatArticle(populatedArticle._doc)
     );
   } catch (error) {
     next(error);
@@ -432,19 +333,32 @@ export const deleteArticle = async (req, res, next) => {
   try {
     const { id } = req.params;
 
-    // Check if the article exists
-    const article = await Article.findById(id);
+    // Article ID
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return sendError(res, 400, "Invalid Article ID format.");
+    }
+    const article = await Article.findByIdAndDelete(id);
     if (!article) {
-      return sendError(res, 404, "Article not found");
+      return sendError(res, 404, "Article not found.");
     }
 
-    // Delete the article
-    await Article.findByIdAndDelete(id);
+    // **Decrement the article count in User**
+    await User.findByIdAndUpdate(article.userId, {
+      $inc: { articleCount: -1 },
+    });
 
+    // **Decrement the article count in Category**
+    await Category.findByIdAndUpdate(article.categoryId, {
+      $inc: { articleCount: -1 },
+    });
+
+    // Socket event
     emitArticleEvent("articleDeleted", id);
 
-    return sendSuccess(res, 200, "Article deleted successfully");
+    return sendSuccess(res, 200, "Article deleted successfully.");
   } catch (error) {
     next(error);
   }
 };
+
+// Done

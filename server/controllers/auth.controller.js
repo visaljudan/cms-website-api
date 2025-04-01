@@ -2,7 +2,7 @@ import bcryptjs from "bcryptjs";
 import jwt from "jsonwebtoken";
 import User from "../models/user.model.js";
 import Role from "../models/role.model.js";
-import { sendError, sendSuccess } from "../utils/response.js";
+import { formatUser, sendError, sendSuccess } from "../utils/response.js";
 import { emitUserEvent } from "../utils/socketioFunctions.js";
 
 export const signup = async (req, res, next) => {
@@ -42,17 +42,17 @@ export const signup = async (req, res, next) => {
     });
 
     await newUser.save();
+    const token = jwt.sign({ user: newUser._id }, process.env.JWT_SECRET);
+
     const populatedUser = await User.findOne({ _id: newUser._id }).populate(
       "roleId",
-      "name slug"
+      "name slug permissions status"
     );
-
-    const token = jwt.sign({ user: newUser._id }, process.env.JWT_SECRET);
 
     emitUserEvent("userCreated", populatedUser);
 
     return sendSuccess(res, 201, "User created successfully", {
-      user: populatedUser,
+      user: formatUser(populatedUser._doc),
       token,
     });
   } catch (error) {
@@ -91,13 +91,13 @@ export const signin = async (req, res, next) => {
 
     const populatedUser = await User.findById(user._id).populate(
       "roleId",
-      "name slug"
+      "name slug permissions status"
     );
 
     emitUserEvent("userSignedIn", populatedUser);
 
     return sendSuccess(res, 200, "User signed in successfully", {
-      user: populatedUser,
+      user: formatUser(populatedUser._doc),
       token,
     });
   } catch (error) {
@@ -114,13 +114,11 @@ export const google = async (req, res, next) => {
 
       const populatedUser = await User.findById(user._id).populate(
         "roleId",
-        "name slug"
+        "name slug permissions status"
       );
 
-      const { password: pass, ...rest } = populatedUser._doc;
-
       return sendSuccess(res, 200, "User signed in successfully", {
-        user: rest,
+        user: formatUser(populatedUser._doc),
         token,
       });
     } else {
@@ -153,13 +151,11 @@ export const google = async (req, res, next) => {
 
       const populatedUser = await User.findById(newUser._id).populate(
         "roleId",
-        "name slug"
+        "name slug permissions status"
       );
 
-      const { password: pass, ...rest } = populatedUser._doc;
-
       return sendSuccess(res, 200, "User signed up successfully", {
-        user: rest,
+        user: formatUser(populatedUser._doc),
         token,
       });
     }
@@ -167,3 +163,6 @@ export const google = async (req, res, next) => {
     next(error);
   }
 };
+
+//Done
+  

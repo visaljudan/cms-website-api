@@ -24,6 +24,10 @@ const categorySchema = new mongoose.Schema(
       required: true,
       trim: true,
     },
+    totalArticle: {
+      type: Number,
+      default: 0,
+    },
     status: {
       type: String,
       enum: ["active", "inactive"],

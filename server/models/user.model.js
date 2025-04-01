@@ -33,6 +33,19 @@ const userSchema = new mongoose.Schema(
       required: true,
       trim: true,
     },
+    cover: {
+      type: String,
+      // required: true,
+      trim: true,
+    },
+    bio: {
+      type: String,
+      trim: true,
+    },
+    totalArticle: {
+      type: Number,
+      default: 0,
+    },
     roleId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Role",

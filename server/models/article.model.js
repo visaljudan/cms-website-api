@@ -29,6 +29,7 @@ const articleSchema = new mongoose.Schema(
     },
     excerpt: {
       type: String,
+      required: true,
       trim: true,
     },
     tags: [
@@ -48,6 +49,10 @@ const articleSchema = new mongoose.Schema(
       default: 0,
     },
     likes: {
+      type: Number,
+      default: 0,
+    },
+    shares: {
       type: Number,
       default: 0,
     },

@@ -5,13 +5,13 @@ import {
   getUsers,
   updateUser,
 } from "../controllers/user.controller.js";
-import { auth } from "../utils/verify.js";
+import { authorizeRoleAction, authorizeUpdateUser } from "../utils/verify.js";
 
 const userRouter = express.Router();
 
 userRouter.get("/", getUsers);
 userRouter.get("/:id", getUser);
-userRouter.patch("/:id", auth, updateUser);
-userRouter.delete("/:id", auth, deleteUser);
+userRouter.patch("/:id", authorizeUpdateUser, updateUser);
+userRouter.delete("/:id", authorizeRoleAction("users", "delete"), deleteUser);
 
 export default userRouter;

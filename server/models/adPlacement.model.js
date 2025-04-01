@@ -2,9 +2,23 @@ import mongoose from "mongoose";
 
 const adPlacementSchema = new mongoose.Schema(
   {
-    name: { type: String, required: true }, // e.g., "Sidebar Ad", "Header Banner"
-    location: { type: String, required: true }, // e.g., "header", "sidebar"
-    dimensions: { type: String, required: true }, // e.g., "300x250"
+    name: {
+      type: String,
+      required: true,
+    },
+    location: {
+      type: String,
+      required: true,
+    },
+    dimensions: {
+      type: String,
+      required: true,
+    },
+    type: {
+      type: String,
+      enum: ["banner", "sidebar", "popup", "inline"],
+      required: true,
+    },
   },
   { timestamps: true }
 );

@@ -1,14 +1,17 @@
 import mongoose from "mongoose";
 import Ad from "../models/ad.model.js";
 import Advertiser from "../models/advertiser.model.js";
-import { sendSuccess, sendError } from "../utils/response.js";
+import { sendSuccess, sendError, formatAd } from "../utils/response.js";
 import { emitAdEvent } from "../utils/socketioFunctions.js";
+import AdPlacement from "../models/adPlacement.model.js";
 
 export const createAd = async (req, res, next) => {
   try {
     const {
       advertiserId,
+      adPlacementId,
       title,
+      description,
       image,
       targetUrl,
       type,
@@ -16,10 +19,12 @@ export const createAd = async (req, res, next) => {
       startDate,
       endDate,
       budget,
+      status,
     } = req.body;
 
     if (
       !advertiserId ||
+      !adPlacementId ||
       !title ||
       !image ||
       !targetUrl ||
@@ -29,17 +34,30 @@ export const createAd = async (req, res, next) => {
       !endDate ||
       !budget
     ) {
-      return sendError(res, 400, "All fields are required");
+      return sendError(res, 400, "All fields are required.");
     }
 
-    //Advertiser Id
+    console.log(adPlacementId);
+
+    // Advertiser Id
     if (!mongoose.Types.ObjectId.isValid(advertiserId)) {
-      return sendError(res, 400, "Invalid Advertiser ID");
+      return sendError(res, 400, "Invalid Advertiser ID format.");
     }
     const advertiser = await Advertiser.findById(advertiserId);
-    if (!advertiser) return sendError(res, 404, "Advertiser not found");
+    if (!advertiser) {
+      return sendError(res, 404, "Advertiser not found.");
+    }
 
-    //Type and Placement
+    // Ad Placement Id
+    if (!mongoose.Types.ObjectId.isValid(adPlacementId)) {
+      return sendError(res, 400, "Invalid Ad Placement ID format.");
+    }
+    const adPlacement = await AdPlacement.findById(adPlacementId);
+    if (!adPlacement) {
+      return sendError(res, 404, "Ad Placement ID not found.");
+    }
+
+    // Type
     if (type && !["banner", "video", "popup", "native"].includes(type)) {
       return sendError(
         res,
@@ -48,6 +66,7 @@ export const createAd = async (req, res, next) => {
       );
     }
 
+    // Placement
     if (
       placement &&
       !["header", "sidebar", "footer", "article", "popup"].includes(placement)
@@ -55,13 +74,21 @@ export const createAd = async (req, res, next) => {
       return sendError(
         res,
         400,
-        "Placement must be 'header', 'sidebar', 'footer', 'article' and 'popup'"
+        "Placement must be 'header', 'sidebar', 'footer', 'article' and 'popup'."
       );
     }
 
-    const ad = new Ad({
+    // Status
+    if (status && !["active", "paused"].includes(status)) {
+      return sendError(res, 400, "Placement must be 'active' and 'paused'.");
+    }
+
+    // New Ad
+    const newAd = new Ad({
       advertiserId,
+      adPlacementId,
       title,
+      description,
       image,
       targetUrl,
       type,
@@ -69,12 +96,24 @@ export const createAd = async (req, res, next) => {
       startDate,
       endDate,
       budget,
+      status,
     });
-    await ad.save();
+    await newAd.save();
 
-    emitAdEvent("adCreated", ad);
+    // Socket event
+    emitAdEvent("adCreated", newAd);
 
-    return sendSuccess(res, 201, "Ad created successfully", ad);
+    // Populate
+    const populatedAd = await Ad.findById(newAd._id)
+      .populate("advertiserId", "name company email phone webiste")
+      .populate("adPlacementId", "name location type dimensions");
+
+    return sendSuccess(
+      res,
+      201,
+      "Ad created successfully",
+      formatAd(populatedAd._doc)
+    );
   } catch (error) {
     next(error);
   }
@@ -88,24 +127,60 @@ export const getAds = async (req, res, next) => {
       sort = "createdAt",
       order = "desc",
       search = "",
+      advertiserId,
+      adPlacementId,
+      type,
+      placement,
+      status,
+      startDate,
+      endDate,
     } = req.query;
 
     const skip = (page - 1) * limit;
-
     const query = {};
+
     if (search) {
       query.$or = [
         { title: { $regex: new RegExp(search, "i") } },
         { description: { $regex: new RegExp(search, "i") } },
-        { advertiserName: { $regex: new RegExp(search, "i") } },
+        { budget: { $regex: new RegExp(search, "i") } },
       ];
     }
 
+    if (advertiserId) {
+      query.advertiserId = advertiserId;
+    }
+
+    if (adPlacementId) {
+      query.adPlacementId = adPlacementId;
+    }
+
+    if (type) {
+      query.type = type;
+    }
+
+    if (placement) {
+      query.placement = placement;
+    }
+
+    if (status) {
+      query.status = status;
+    }
+
+    if (startDate) {
+      query.startDate = startDate;
+    }
+
+    if (endDate) {
+      query.endDate = endDate;
+    }
+
     const ads = await Ad.find(query)
+      .populate("advertiserId", "name company email phone webiste")
+      .populate("adPlacementId", "name location type dimensions")
       .sort({ [sort]: order === "desc" ? -1 : 1 })
       .skip(skip)
-      .limit(Number(limit))
-      .populate("advertiserId", "name company email");
+      .limit(Number(limit));
 
     const total = await Ad.countDocuments(query);
 
@@ -113,22 +188,37 @@ export const getAds = async (req, res, next) => {
       total,
       page: Number(page),
       limit: Number(limit),
-      data: ads,
+      data: ads.map(formatAd),
     });
   } catch (error) {
     next(error);
   }
 };
 
-export const getAdById = async (req, res, next) => {
+export const getAd = async (req, res, next) => {
   try {
-    const ad = await Ad.findById(req.params.id).populate(
-      "advertiserId",
-      "name company email"
-    );
-    if (!ad) return sendError(res, 404, "Ad not found");
+    const { id } = req.params;
 
-    return sendSuccess(res, 200, "Ad fetched successfully", ad);
+    // Ad ID
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return sendError(res, 400, "Invalid Ad ID format.");
+    }
+    const ad = await Ad.findById(id);
+    if (!ad) {
+      return sendError(res, 404, "Ad not found.");
+    }
+
+    // Populate
+    const populatedAd = await Ad.findById(id)
+      .populate("advertiserId", "name company email phone webiste")
+      .populate("adPlacementId", "name location type dimensions");
+
+    return sendSuccess(
+      res,
+      200,
+      "Ad fetched successfully",
+      formatAd(populatedAd._doc)
+    );
   } catch (error) {
     next(error);
   }
@@ -138,7 +228,9 @@ export const updateAd = async (req, res, next) => {
   try {
     const {
       advertiserId,
+      adPlacementId,
       title,
+      description,
       image,
       targetUrl,
       type,
@@ -146,16 +238,66 @@ export const updateAd = async (req, res, next) => {
       startDate,
       endDate,
       budget,
+      status,
     } = req.body;
+    const { id } = req.params;
 
-    const updatedAd = await Ad.findByIdAndUpdate(req.params.id, req.body, {
-      new: true,
-    });
+    // Ad ID
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return sendError(res, 400, "Invalid Ad ID format.");
+    }
+    const ad = await Ad.findById(id);
+    if (!ad) {
+      return sendError(res, 404, "Ad not found.");
+    }
 
-    if (!updatedAd) return sendError(res, 404, "Ad not found");
-    emitAdEvent("adUpdated", updatedAd);
+    // Advertiser Id
+    if (advertiserId) {
+      if (!mongoose.Types.ObjectId.isValid(advertiserId)) {
+        return sendError(res, 400, "Invalid Advertiser ID format.");
+      }
+      const advertiser = await Advertiser.findById(advertiserId);
+      if (!advertiser) {
+        return sendError(res, 404, "Advertiser not found.");
+      }
+      ad.advertiserId = advertiserId;
+    }
 
-    return sendSuccess(res, 200, "Ad updated successfully", updatedAd);
+    // Ad Placement Id
+    if (adPlacementId) {
+      if (!mongoose.Types.ObjectId.isValid(adPlacementId)) {
+        return sendError(res, 400, "Invalid Ad Placement ID format.");
+      }
+      const adPlacement = await AdPlacement.findById(adPlacementId);
+      if (!adPlacement) {
+        return sendError(res, 404, "Ad Placement ID not found.");
+      }
+      ad.adPlacementId = adPlacementId;
+    }
+
+    if (title) ad.title = title;
+    if (description) ad.description = description;
+    if (image) ad.image = image;
+    if (targetUrl) ad.targetUrl = targetUrl;
+    if (type) ad.type = type;
+    if (placement) ad.placement = placement;
+    if (startDate) ad.startDate = startDate;
+    if (endDate) ad.endDate = endDate;
+    if (budget) ad.budget = budget;
+    if (status) ad.status = status;
+
+    // Save the updated ad
+    await ad.save();
+
+    // Populate
+    const populatedAd = await Ad.findById(id)
+      .populate("advertiserId", "name company email phone webiste")
+      .populate("adPlacementId", "name location type dimensions");
+
+    // Emit event
+    emitAdEvent("adUpdated", populatedAd);
+
+    return sendSuccess(res, 200, "Ad updated successfully", formatAd(ad._doc));
   } catch (error) {
     next(error);
   }
@@ -164,12 +306,20 @@ export const updateAd = async (req, res, next) => {
 export const deleteAd = async (req, res, next) => {
   try {
     const { id } = req.params;
-    const deletedAd = await Ad.findByIdAndDelete(req.params.id);
-    if (!deletedAd) return sendError(res, 404, "Ad not found");
 
+    // Ad ID
+    const deletedAd = await Ad.findByIdAndDelete(id);
+    if (!deletedAd) {
+      return sendError(res, 404, "Ad not found.");
+    }
+
+    // Socket event
     emitAdEvent("adDeleted", id);
+
     return sendSuccess(res, 200, "Ad deleted successfully");
   } catch (error) {
     next(error);
   }
 };
+
+// Done

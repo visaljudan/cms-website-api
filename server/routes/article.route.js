@@ -1,5 +1,5 @@
 import express from "express";
-import { auth, admin } from "../utils/verify.js";
+import { authorizeRoleAction, authorizeArticle } from "../utils/verify.js";
 import {
   createArticle,
   deleteArticle,
@@ -10,11 +10,14 @@ import {
 
 const articleRouter = express.Router();
 
+articleRouter.post(
+  "/",
+  authorizeRoleAction("articles", "create"),
+  createArticle
+);
 articleRouter.get("/", getArticles);
 articleRouter.get("/:id", getArticle);
-
-articleRouter.post("/", auth, createArticle);
-articleRouter.patch("/:id", updateArticle); 
-articleRouter.delete("/:id", deleteArticle);
+articleRouter.patch("/:id", authorizeArticle, updateArticle);
+articleRouter.delete("/:id", authorizeArticle, deleteArticle);
 
 export default articleRouter;

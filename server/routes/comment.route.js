@@ -6,14 +6,22 @@ import {
   getComments,
   updateComment,
 } from "../controllers/comment.controller.js";
-import { auth } from "../utils/verify.js";
+import {
+  auth,
+  authorizeComment,
+  authorizeRoleAction,
+} from "../utils/verify.js";
 
 const commentRouter = express.Router();
 
+commentRouter.post(
+  "/",
+  authorizeRoleAction("comments", "create"),
+  createComment
+);
 commentRouter.get("/", getComments);
 commentRouter.get("/:id", getComment);
-commentRouter.post("/", auth, createComment);
-commentRouter.patch("/:id", auth, updateComment);
-commentRouter.delete("/:id", auth, deleteComment);  
+commentRouter.patch("/:id", authorizeComment, updateComment);
+commentRouter.delete("/:id", authorizeComment, deleteComment);
 
 export default commentRouter;
