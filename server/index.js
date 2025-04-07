@@ -32,10 +32,11 @@ const port = process.env.PORT || 5000;
 const mongo = process.env.MONGO;
 
 const httpServer = createServer(app);
-const origin = "https://cms-website-2025.vercel.app" || "http://localhost:5173";
+// const origin = "https://cms-website-2025.vercel.app";
+const origin = "http://localhost:5173";
 export const io = new Server(httpServer, {
   cors: {
-    origin: origin,
+    origin: "http://localhost:5173",
     methods: ["GET", "POST", "PUT", "DELETE"],
     credentials: true,
   },
@@ -89,7 +90,7 @@ app.get("/socket-io", (req, res) => {
 
 io.on("connection", (socket) => {
   console.log("socket connected");
-  +socket.on("disconnect", () => {
+  socket.on("disconnect", () => {
     console.log("socket disconnected");
   });
 
