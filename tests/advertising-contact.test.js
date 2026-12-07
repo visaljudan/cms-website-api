@@ -145,6 +145,14 @@ describe("Advertising, Ad Tracking & Contacts Domains", () => {
     expect(adminAds.body.data.total).toBe(2);
     expect(adminAds.body.data.data[0].budget).toBeDefined();
 
+    // Even as Admin, activeNow=true returns ONLY active in-window ads (used by public AdSlot)
+    const adminActiveOnly = await request(app)
+      .get("/api/v1/ads?search=Promo&activeNow=true")
+      .set("Authorization", `Bearer ${seeded.tokens.adminToken}`);
+    expect(adminActiveOnly.status).toBe(200);
+    expect(adminActiveOnly.body.data.total).toBe(1);
+    expect(adminActiveOnly.body.data.data[0].title).toBe("Summer Promo");
+
     // Track impression & click -> increments Ad counters & deduplicates repeat
     const imp1 = await request(app)
       .post("/api/v1/ads/track")

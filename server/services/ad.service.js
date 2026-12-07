@@ -66,6 +66,7 @@ export const listAds = async (queryParams, { canViewAdminFields = false } = {}) 
     type,
     placement,
     status,
+    activeNow,
     startDate,
     endDate,
   } = queryParams;
@@ -85,7 +86,9 @@ export const listAds = async (queryParams, { canViewAdminFields = false } = {}) 
     filter.$or = [{ title: safeRegex }, { description: safeRegex }];
   }
 
-  if (canViewAdminFields) {
+  const enforceActiveWindow = !canViewAdminFields || activeNow === "true";
+
+  if (!enforceActiveWindow) {
     if (status) filter.status = status;
     if (startDate) filter.startDate = { $gte: startDate };
     if (endDate) filter.endDate = { $lte: endDate };

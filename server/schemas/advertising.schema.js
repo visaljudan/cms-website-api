@@ -119,6 +119,7 @@ export const getAdsSchema = {
     type: z.enum(adTypes).optional(),
     placement: z.enum(adPlacements).optional(),
     status: z.enum(adStatuses).optional(),
+    activeNow: z.enum(["true", "false"]).optional(),
     startDate: z.coerce.date().optional(),
     endDate: z.coerce.date().optional(),
   }),
