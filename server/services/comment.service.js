@@ -58,6 +58,7 @@ export const listComments = async ({
   order,
   search,
   articleId,
+  authorId,
   userId,
   parentId,
 }) => {
@@ -65,7 +66,25 @@ export const listComments = async ({
   const sortObj = buildSort({ sort, order, allowedFields: ALLOWED_SORT_FIELDS });
   const filter = {};
 
-  if (articleId) filter.articleId = articleId;
+  if (authorId) {
+    const authoredArticles = await Article.find({ userId: authorId }).select("_id").lean();
+    const authoredArticleIds = authoredArticles.map((a) => a._id);
+    if (authoredArticleIds.length === 0) {
+      return { total: 0, page: pagination.page, limit: pagination.limit, data: [] };
+    }
+    if (articleId) {
+      const ownsArticle = authoredArticleIds.some((id) => id.toString() === articleId.toString());
+      if (!ownsArticle) {
+        return { total: 0, page: pagination.page, limit: pagination.limit, data: [] };
+      }
+      filter.articleId = articleId;
+    } else {
+      filter.articleId = { $in: authoredArticleIds };
+    }
+  } else if (articleId) {
+    filter.articleId = articleId;
+  }
+
   if (userId) filter.userId = userId;
   if (parentId) filter.parentId = parentId;
 

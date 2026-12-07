@@ -220,7 +220,20 @@ export const authorizeComment = [
     const isAdminOrEditor = ["admin", "editor"].includes(req.role.slug);
     const isOwnerOfComment = comment.userId.toString() === req.user._id.toString();
 
-    if (!isAdminOrEditor && !isOwnerOfComment) {
+    let isArticleAuthorDeleting = false;
+    if (
+      !isAdminOrEditor &&
+      !isOwnerOfComment &&
+      req.method === "DELETE" &&
+      req.role.slug === "author"
+    ) {
+      const article = await Article.findById(comment.articleId).select("userId").lean();
+      isArticleAuthorDeleting = Boolean(
+        article && article.userId.toString() === req.user._id.toString()
+      );
+    }
+
+    if (!isAdminOrEditor && !isOwnerOfComment && !isArticleAuthorDeleting) {
       throw new ForbiddenError(
         "Forbidden - You are not allowed to modify this comment.",
         "FORBIDDEN_COMMENT_ACCESS"

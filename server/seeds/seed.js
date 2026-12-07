@@ -66,10 +66,7 @@ const BASE_ROLES = [
     description: "Standard reader account with bookmarking, likes, and comments.",
     isSystem: true,
     status: "active",
-    permissions: [
-      { resource: "users", actions: ["update"] },
-      { resource: "comments", actions: ["create", "read", "update", "delete"] },
-    ],
+    permissions: [{ resource: "comments", actions: ["create", "read", "update", "delete"] }],
   },
 ];
 

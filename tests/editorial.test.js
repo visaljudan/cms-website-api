@@ -329,4 +329,72 @@ describe("Editorial CMS Domains — Categories, Articles, Comments, Likes, Saves
     expect(res.body.data.total).toBe(1);
     expect(res.body.data.data[0]._id).toBe(recent._id);
   });
+
+  it("filters comments by article authorId and lets authors moderate (delete) comments on their own articles only", async () => {
+    const cat = (await createCategory("Opinions")).body.data;
+
+    const authorArt = (
+      await request(app)
+        .post("/api/v1/articles")
+        .set("Authorization", `Bearer ${seeded.tokens.authorToken}`)
+        .send({
+          categoryId: cat._id,
+          title: "Author's Post",
+          content: "Body",
+          excerpt: "Excerpt",
+          tags: ["opinion"],
+          thumbnail: "https://example.com/o1.png",
+          status: "published",
+        })
+    ).body.data;
+
+    const adminArt = (
+      await request(app)
+        .post("/api/v1/articles")
+        .set("Authorization", `Bearer ${seeded.tokens.adminToken}`)
+        .send({
+          categoryId: cat._id,
+          title: "Admin's Post",
+          content: "Body",
+          excerpt: "Excerpt",
+          tags: ["opinion"],
+          thumbnail: "https://example.com/o2.png",
+          status: "published",
+        })
+    ).body.data;
+
+    const cOnAuthorArt = (
+      await request(app)
+        .post("/api/v1/comments")
+        .set("Authorization", `Bearer ${seeded.tokens.userToken}`)
+        .send({ articleId: authorArt._id, content: "Great author post!" })
+    ).body.data;
+
+    const cOnAdminArt = (
+      await request(app)
+        .post("/api/v1/comments")
+        .set("Authorization", `Bearer ${seeded.tokens.userToken}`)
+        .send({ articleId: adminArt._id, content: "Great admin post!" })
+    ).body.data;
+
+    // Filtering by authorId returns ONLY comments on that author's articles
+    const filtered = await request(app).get(
+      `/api/v1/comments?authorId=${seeded.users.authorUser._id}`
+    );
+    expect(filtered.status).toBe(200);
+    expect(filtered.body.data.total).toBe(1);
+    expect(filtered.body.data.data[0]._id).toBe(cOnAuthorArt._id);
+
+    // Author CANNOT delete a comment on someone else's article
+    const forbiddenDel = await request(app)
+      .delete(`/api/v1/comments/${cOnAdminArt._id}`)
+      .set("Authorization", `Bearer ${seeded.tokens.authorToken}`);
+    expect(forbiddenDel.status).toBe(403);
+
+    // Author CAN delete a reader's comment on their own article
+    const allowedDel = await request(app)
+      .delete(`/api/v1/comments/${cOnAuthorArt._id}`)
+      .set("Authorization", `Bearer ${seeded.tokens.authorToken}`);
+    expect(allowedDel.status).toBe(200);
+  });
 });

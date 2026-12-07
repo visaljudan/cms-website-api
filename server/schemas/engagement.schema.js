@@ -16,6 +16,7 @@ export const createCommentSchema = {
 export const getCommentsSchema = {
   query: paginationQuerySchema.extend({
     articleId: objectIdSchema.optional(),
+    authorId: objectIdSchema.optional(),
     userId: objectIdSchema.optional(),
     parentId: objectIdSchema.optional(),
   }),
