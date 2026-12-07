@@ -24,6 +24,8 @@ export const getArticlesSchema = {
     categorySlug: z.string().trim().toLowerCase().optional(),
     status: z.enum(articleStatuses).optional(),
     isFeatured: z.enum(["true", "false"]).optional(),
+    filter: z.enum(["thisMonth", "thisWeek", "today"]).optional(),
+    publishedAfter: z.coerce.date().optional(),
   }),
 };
 

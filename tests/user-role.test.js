@@ -120,4 +120,35 @@ describe("Users & Roles Domains — RBAC, Privilege Escalation & Pagination", ()
       .set("Authorization", `Bearer ${seeded.tokens.adminToken}`);
     expect(delInUse.status).toBe(409);
   });
+
+  it("allows admin to create users via POST /api/v1/users without setting auth cookies and blocks non-admins", async () => {
+    const forbiddenRes = await request(app)
+      .post("/api/v1/users")
+      .set("Authorization", `Bearer ${seeded.tokens.userToken}`)
+      .send({
+        name: "Unauthorized Create",
+        username: "unauth_create",
+        email: "unauth-create@example.com",
+        password: "Password123!",
+      });
+    expect(forbiddenRes.status).toBe(403);
+
+    const createRes = await request(app)
+      .post("/api/v1/users")
+      .set("Authorization", `Bearer ${seeded.tokens.adminToken}`)
+      .send({
+        name: "Created Author",
+        username: "created_author",
+        email: "created-author@example.com",
+        password: "Password123!",
+        roleId: seeded.roles.authorRole._id.toString(),
+        status: "active",
+      });
+    expect(createRes.status).toBe(201);
+    expect(createRes.body.data.name).toBe("Created Author");
+    expect(createRes.body.data.username).toBe("created_author");
+    expect(createRes.body.data.roleId.slug).toBe("author");
+    expect(createRes.body.data.password).toBeUndefined();
+    expect(createRes.headers["set-cookie"]).toBeUndefined();
+  });
 });

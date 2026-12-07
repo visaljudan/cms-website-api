@@ -86,6 +86,8 @@ export const listArticles = async (queryParams, actor = null) => {
     categorySlug,
     status,
     isFeatured,
+    filter: dateFilter,
+    publishedAfter,
   } = queryParams;
 
   const pagination = buildPagination({ page, limit });
@@ -99,6 +101,23 @@ export const listArticles = async (queryParams, actor = null) => {
   if (userId) filter.userId = userId;
   if (categoryId) filter.categoryId = categoryId;
   if (isFeatured !== undefined) filter.isFeatured = isFeatured === "true";
+
+  if (publishedAfter) {
+    filter.createdAt = { $gte: publishedAfter };
+  } else if (dateFilter) {
+    const now = new Date();
+    let start = null;
+    if (dateFilter === "thisMonth") {
+      start = new Date(now.getFullYear(), now.getMonth(), 1);
+    } else if (dateFilter === "thisWeek") {
+      start = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+    } else if (dateFilter === "today") {
+      start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    }
+    if (start) {
+      filter.createdAt = { $gte: start };
+    }
+  }
 
   if (categorySlug) {
     const category = await Category.findOne({ slug: categorySlug }).select("_id").lean();

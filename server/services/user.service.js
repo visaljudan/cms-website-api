@@ -19,6 +19,68 @@ const ALLOWED_SORT_FIELDS = [
   "status",
 ];
 
+const DEFAULT_AVATAR =
+  "https://static.vecteezy.com/system/resources/previews/037/135/884/non_2x/active-user-verified-user-modern-icon-illustration-free-png.png";
+
+export const createUserRecord = async ({
+  name,
+  username,
+  email,
+  password,
+  avatar,
+  cover,
+  bio,
+  roleId,
+  status,
+}) => {
+  const [existingUsername, existingEmail] = await Promise.all([
+    User.exists({ username }),
+    User.exists({ email }),
+  ]);
+
+  if (existingUsername) {
+    throw new ConflictError("Username already exists.", "USERNAME_EXISTS");
+  }
+  if (existingEmail) {
+    throw new ConflictError("Email already exists.", "EMAIL_EXISTS");
+  }
+
+  let resolvedRoleId = roleId;
+  if (resolvedRoleId) {
+    const roleExists = await Role.exists({ _id: resolvedRoleId });
+    if (!roleExists) {
+      throw new NotFoundError("Role not found.", "ROLE_NOT_FOUND");
+    }
+  } else {
+    const defaultRole = await Role.findOne({ slug: "user" }).select("_id").lean();
+    if (!defaultRole) {
+      throw new NotFoundError("Default user role not found.", "DEFAULT_ROLE_NOT_FOUND");
+    }
+    resolvedRoleId = defaultRole._id;
+  }
+
+  const hashedPassword = await bcrypt.hash(password, 10);
+  const created = await User.create({
+    name,
+    username,
+    email,
+    password: hashedPassword,
+    avatar: avatar || DEFAULT_AVATAR,
+    cover: cover || "",
+    bio: bio || "",
+    roleId: resolvedRoleId,
+    status: status || "active",
+  });
+
+  const populated = await User.findById(created._id)
+    .populate("roleId", "name slug permissions status")
+    .lean();
+
+  const userDto = toUserDto(populated);
+  emitUserEvent("userCreated", userDto);
+  return userDto;
+};
+
 export const listUsers = async (queryParams, { canReadFull }) => {
   const {
     page,

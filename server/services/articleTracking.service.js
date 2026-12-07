@@ -1,5 +1,5 @@
 import mongoose from "mongoose";
-import { BadRequestError, NotFoundError } from "../core/errors.js";
+import { BadRequestError, NotFoundError, UnauthorizedError } from "../core/errors.js";
 import Article from "../models/article.model.js";
 import ArticleTracking from "../models/articleTracking.model.js";
 
@@ -14,6 +14,10 @@ export const recordArticleEvent = async (
   { articleId, eventType, metadata },
   { userId = null, ipAddress = "unknown", userAgent = "unknown" } = {}
 ) => {
+  if (eventType === "like" && !userId) {
+    throw new UnauthorizedError("Authentication is required to like an article.", "AUTH_REQUIRED");
+  }
+
   const article = await Article.findById(articleId).select("_id status").lean();
   if (!article) {
     throw new NotFoundError("Article not found.", "ARTICLE_NOT_FOUND");
@@ -28,12 +32,12 @@ export const recordArticleEvent = async (
   const windowMs = DEDUP_WINDOW_MS[eventType] || 60 * 1000;
   const cutoff = new Date(Date.now() - windowMs);
 
-  const duplicate = await ArticleTracking.exists({
-    articleId,
-    eventType,
-    ipAddress,
-    createdAt: { $gte: cutoff },
-  });
+  const duplicateQuery =
+    eventType === "like"
+      ? { articleId, eventType: "like", userId }
+      : { articleId, eventType, ipAddress, createdAt: { $gte: cutoff } };
+
+  const duplicate = await ArticleTracking.exists(duplicateQuery);
 
   if (duplicate) {
     return { tracked: false, deduplicated: true };

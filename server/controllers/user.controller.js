@@ -1,4 +1,5 @@
 import {
+  createUserRecord,
   deleteUserById,
   getUserById,
   listUsers,
@@ -7,6 +8,11 @@ import {
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { sendSuccess } from "../utils/response.js";
 import { hasRolePermission } from "../utils/verify.js";
+
+export const createUser = asyncHandler(async (req, res) => {
+  const user = await createUserRecord(req.body);
+  return sendSuccess(res, 201, "User created successfully.", user);
+});
 
 export const getUsers = asyncHandler(async (req, res) => {
   const canReadFull = Boolean(req.role && hasRolePermission(req.role, "users", "read"));

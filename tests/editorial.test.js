@@ -1,5 +1,6 @@
 import request from "supertest";
 import { createApp } from "../server/app.js";
+import Article from "../server/models/article.model.js";
 import Category from "../server/models/category.model.js";
 import Comment from "../server/models/comment.model.js";
 import LikeComment from "../server/models/likeComment.model.js";
@@ -261,10 +262,28 @@ describe("Editorial CMS Domains — Categories, Articles, Comments, Likes, Saves
     expect(v2.status).toBe(200);
     expect(v2.body.data.deduplicated).toBe(true);
 
-    const likeTrack = await request(app)
+    // Unauthenticated like & save must be rejected with 401
+    const guestLikeTrack = await request(app)
       .post("/api/v1/articles/track")
       .send({ articleId: art._id, eventType: "like" });
+    expect(guestLikeTrack.status).toBe(401);
+
+    const guestSave = await request(app).post("/api/v1/saves").send({ articleId: art._id });
+    expect(guestSave.status).toBe(401);
+
+    // Authenticated like succeeds and deduplicates per user
+    const likeTrack = await request(app)
+      .post("/api/v1/articles/track")
+      .set("Authorization", `Bearer ${seeded.tokens.userToken}`)
+      .send({ articleId: art._id, eventType: "like" });
     expect(likeTrack.status).toBe(201);
+
+    const dupLikeTrack = await request(app)
+      .post("/api/v1/articles/track")
+      .set("Authorization", `Bearer ${seeded.tokens.userToken}`)
+      .send({ articleId: art._id, eventType: "like" });
+    expect(dupLikeTrack.status).toBe(200);
+    expect(dupLikeTrack.body.data.deduplicated).toBe(true);
 
     // Unauthenticated stats blocked (401)
     const unauthStats = await request(app).get(`/api/v1/articles/${art._id}/stats`);
@@ -276,5 +295,38 @@ describe("Editorial CMS Domains — Categories, Articles, Comments, Likes, Saves
       .set("Authorization", `Bearer ${seeded.tokens.adminToken}`);
     expect(statsRes.status).toBe(200);
     expect(statsRes.body.data).toMatchObject({ views: 1, likes: 1, shares: 0, reads: 0 });
+  });
+
+  it("filters articles by date window via GET /api/v1/articles?filter=thisMonth", async () => {
+    const cat = (await createCategory("Archive")).body.data;
+    const makeArt = (title) =>
+      request(app)
+        .post("/api/v1/articles")
+        .set("Authorization", `Bearer ${seeded.tokens.authorToken}`)
+        .send({
+          categoryId: cat._id,
+          title,
+          content: "Body",
+          excerpt: "Excerpt",
+          tags: ["archive"],
+          thumbnail: "https://example.com/a.png",
+          status: "published",
+        });
+
+    const recent = (await makeArt("Recent Post")).body.data;
+    const old = (await makeArt("Old Post")).body.data;
+
+    // Backdate old article to 2 months ago
+    const oldDate = new Date();
+    oldDate.setMonth(oldDate.getMonth() - 2);
+    await Article.collection.updateOne(
+      { _id: (await Article.findById(old._id))._id },
+      { $set: { createdAt: oldDate, publishedAt: oldDate } }
+    );
+
+    const res = await request(app).get("/api/v1/articles?filter=thisMonth");
+    expect(res.status).toBe(200);
+    expect(res.body.data.total).toBe(1);
+    expect(res.body.data.data[0]._id).toBe(recent._id);
   });
 });
