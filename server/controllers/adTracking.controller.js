@@ -1,47 +1,23 @@
-import AdTracking from "../models/adTracking.model.js";
-import { sendSuccess, sendError } from "../utils/response.js";
+import { fetchAdStats, recordAdEvent } from "../services/adTracking.service.js";
+import { asyncHandler } from "../utils/asyncHandler.js";
+import { sendSuccess } from "../utils/response.js";
 
-// ✅ Track an ad event (click or impression)
-export const trackAdEvent = async (req, res, next) => {
-  try {
-    const { adId, eventType, ipAddress, userAgent } = req.body;
+export const trackAdEvent = asyncHandler(async (req, res) => {
+  const result = await recordAdEvent(req.body, {
+    userId: req.user?._id || null,
+    ipAddress: req.ip || "unknown",
+    userAgent: req.headers["user-agent"] || "unknown",
+  });
 
-    if (!adId || !eventType)
-      return sendError(res, 400, "Ad ID and event type are required");
+  return sendSuccess(
+    res,
+    result.tracked ? 201 : 200,
+    result.tracked ? "Ad event tracked successfully" : "Ad event deduplicated",
+    result
+  );
+});
 
-    const trackingData = new AdTracking({
-      adId,
-      eventType,
-      ipAddress,
-      userAgent,
-    });
-    await trackingData.save();
-
-    return sendSuccess(res, 201, "Ad event tracked successfully");
-  } catch (error) {
-    next(error);
-  }
-};
-
-// ✅ Get ad tracking stats
-export const getAdStats = async (req, res, next) => {
-  try {
-    const adId = req.params.id;
-
-    const impressions = await AdTracking.countDocuments({
-      adId,
-      eventType: "impression",
-    });
-    const clicks = await AdTracking.countDocuments({
-      adId,
-      eventType: "click",
-    });
-
-    return sendSuccess(res, 200, "Ad statistics fetched successfully", {
-      impressions,
-      clicks,
-    });
-  } catch (error) {
-    next(error);
-  }
-};
+export const getAdStats = asyncHandler(async (req, res) => {
+  const stats = await fetchAdStats(req.params.id);
+  return sendSuccess(res, 200, "Ad statistics fetched successfully", stats);
+});

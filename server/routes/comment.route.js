@@ -6,22 +6,36 @@ import {
   getComments,
   updateComment,
 } from "../controllers/comment.controller.js";
+import { validateRequest } from "../middlewares/validate.middleware.js";
 import {
-  auth,
-  authorizeComment,
-  authorizeRoleAction,
-} from "../utils/verify.js";
+  commentIdParamSchema,
+  createCommentSchema,
+  getCommentsSchema,
+  updateCommentSchema,
+} from "../schemas/engagement.schema.js";
+import { authorizeComment, authorizeRoleAction } from "../utils/verify.js";
 
 const commentRouter = express.Router();
 
 commentRouter.post(
   "/",
-  authorizeRoleAction("comments", "create"),
+  ...authorizeRoleAction("comments", "create"),
+  validateRequest(createCommentSchema),
   createComment
 );
-commentRouter.get("/", getComments);
-commentRouter.get("/:id", getComment);
-commentRouter.patch("/:id", authorizeComment, updateComment);
-commentRouter.delete("/:id", authorizeComment, deleteComment);
+commentRouter.get("/", validateRequest(getCommentsSchema), getComments);
+commentRouter.get("/:id", validateRequest(commentIdParamSchema), getComment);
+commentRouter.patch(
+  "/:id",
+  ...authorizeComment,
+  validateRequest(updateCommentSchema),
+  updateComment
+);
+commentRouter.delete(
+  "/:id",
+  ...authorizeComment,
+  validateRequest(commentIdParamSchema),
+  deleteComment
+);
 
 export default commentRouter;

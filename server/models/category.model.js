@@ -13,10 +13,11 @@ const categorySchema = new mongoose.Schema(
       unique: true,
       required: true,
       trim: true,
+      lowercase: true,
     },
     description: {
       type: String,
-      required: false,
+      default: "",
       trim: true,
     },
     image: {
@@ -27,6 +28,7 @@ const categorySchema = new mongoose.Schema(
     totalArticle: {
       type: Number,
       default: 0,
+      min: 0,
     },
     status: {
       type: String,
@@ -37,6 +39,7 @@ const categorySchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-const Category = mongoose.model("Category", categorySchema);
+categorySchema.index({ status: 1, createdAt: -1 });
 
+const Category = mongoose.model("Category", categorySchema);
 export default Category;

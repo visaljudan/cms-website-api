@@ -6,6 +6,7 @@ const articleSchema = new mongoose.Schema(
       type: Number,
       required: true,
       unique: true,
+      min: 1,
     },
     userId: {
       type: mongoose.Schema.Types.ObjectId,
@@ -47,14 +48,17 @@ const articleSchema = new mongoose.Schema(
     views: {
       type: Number,
       default: 0,
+      min: 0,
     },
     likes: {
       type: Number,
       default: 0,
+      min: 0,
     },
     shares: {
       type: Number,
       default: 0,
+      min: 0,
     },
     status: {
       type: String,
@@ -67,11 +71,17 @@ const articleSchema = new mongoose.Schema(
     },
     publishedAt: {
       type: Date,
+      default: null,
     },
   },
   { timestamps: true }
 );
 
-const Article = mongoose.model("Article", articleSchema);
+articleSchema.index({ status: 1, publishedAt: -1 });
+articleSchema.index({ categoryId: 1, status: 1, createdAt: -1 });
+articleSchema.index({ userId: 1, status: 1, createdAt: -1 });
+articleSchema.index({ isFeatured: 1, status: 1, createdAt: -1 });
+articleSchema.index({ title: "text", excerpt: "text", tags: "text" });
 
+const Article = mongoose.model("Article", articleSchema);
 export default Article;

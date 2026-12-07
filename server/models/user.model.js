@@ -27,6 +27,7 @@ const userSchema = new mongoose.Schema(
       type: String,
       required: true,
       minlength: 8,
+      select: false,
     },
     avatar: {
       type: String,
@@ -35,16 +36,19 @@ const userSchema = new mongoose.Schema(
     },
     cover: {
       type: String,
-      // required: true,
+      default: "",
       trim: true,
     },
     bio: {
       type: String,
+      default: "",
       trim: true,
+      maxlength: 1000,
     },
     totalArticle: {
       type: Number,
       default: 0,
+      min: 0,
     },
     roleId: {
       type: mongoose.Schema.Types.ObjectId,
@@ -54,12 +58,14 @@ const userSchema = new mongoose.Schema(
     status: {
       type: String,
       enum: ["active", "inactive", "pending", "suspended", "banned", "deleted"],
-      default: "pending",
+      default: "active",
     },
   },
   { timestamps: true }
 );
 
-const User = mongoose.model("User", userSchema);
+userSchema.index({ roleId: 1, status: 1 });
+userSchema.index({ status: 1, createdAt: -1 });
 
+const User = mongoose.model("User", userSchema);
 export default User;

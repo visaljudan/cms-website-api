@@ -13,11 +13,11 @@ const likeCommentSchema = new mongoose.Schema(
       required: true,
     },
   },
-  {
-    timestamps: true,
-  }
+  { timestamps: true }
 );
 
-const LikeComment = mongoose.model("LikeComment", likeCommentSchema);
+likeCommentSchema.index({ commentId: 1, userId: 1 }, { unique: true });
+likeCommentSchema.index({ userId: 1, createdAt: -1 });
 
+const LikeComment = mongoose.model("LikeComment", likeCommentSchema);
 export default LikeComment;

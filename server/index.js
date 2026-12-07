@@ -1,110 +1,60 @@
-import express from "express";
-import mongoose from "mongoose";
-import cors from "cors";
-import dotenv from "dotenv";
-import morgan from "morgan";
-import cookieParser from "cookie-parser";
-import path from "path";
-import { fileURLToPath } from "url";
-import { createServer } from "http";
-import { Server } from "socket.io";
-import { sendError, sendSuccess } from "./utils/response.js";
+import { createServer } from "node:http";
+import { createApp } from "./app.js";
+import { connectDatabase, disconnectDatabase } from "./config/database.js";
+import { getEnv } from "./config/env.js";
+import { closeSocket, initSocket } from "./core/socket.js";
+import Logger from "./utils/logger.js";
 
-import swaggerRouter from "./utils/swagger.js";
-import roleRouter from "./routes/role.route.js";
-import authRouter from "./routes/auth.route.js";
-import userRouter from "./routes/user.route.js";
-import categoryRouter from "./routes/category.route.js";
-import articleRouter from "./routes/article.route.js";
-import commentRouter from "./routes/comment.route.js";
-import advertiserRouter from "./routes/advertiser.route.js";
-import adRouter from "./routes/ad.route.js";
-import adTrackingRouter from "./routes/adTracking.route.js";
-import articleTrackingRouter from "./routes/articleTracking.route.js";
-import saveRouter from "./routes/save.route.js";
-import adPlacementRouter from "./routes/adPlacement.route.js";
-import likeCommentRouter from "./routes/likeComment.route.js";
-import contactRouter from "./routes/contact.route.js";
+let httpServer = null;
+let isShuttingDown = false;
 
-dotenv.config();
-const app = express();
-const port = process.env.PORT || 5000;
-const mongo = process.env.MONGO;
+const gracefulShutdown = async (signal, exitCode = 0) => {
+  if (isShuttingDown) return;
+  isShuttingDown = true;
 
-const httpServer = createServer(app);
-// const origin = "https://cms-website-2025.vercel.app";
-const origin = "http://localhost:5173";
-export const io = new Server(httpServer, {
-  cors: {
-    origin: "http://localhost:5173",
-    methods: ["GET", "POST", "PUT", "DELETE"],
-    credentials: true,
-  },
+  Logger.info(`Received ${signal}. Starting graceful shutdown...`);
+
+  try {
+    await closeSocket();
+    if (httpServer) {
+      await new Promise((resolve) => httpServer.close(() => resolve()));
+    }
+    await disconnectDatabase();
+    Logger.info("Graceful shutdown complete.");
+    process.exit(exitCode);
+  } catch (error) {
+    Logger.error("Error during graceful shutdown", { error: error.message });
+    process.exit(1);
+  }
+};
+
+const bootstrap = async () => {
+  try {
+    const env = getEnv();
+    await connectDatabase(env.mongoUri);
+
+    const app = createApp();
+    httpServer = createServer(app);
+    initSocket(httpServer);
+
+    httpServer.listen(env.port, () => {
+      Logger.info(`Server running on http://localhost:${env.port} (${env.nodeEnv})`);
+    });
+  } catch (error) {
+    Logger.error("Failed to start server", { error: error.message, stack: error.stack });
+    process.exit(1);
+  }
+};
+
+process.on("SIGINT", () => void gracefulShutdown("SIGINT", 0));
+process.on("SIGTERM", () => void gracefulShutdown("SIGTERM", 0));
+process.on("unhandledRejection", (reason) => {
+  Logger.error("Unhandled promise rejection", { reason: String(reason) });
+  void gracefulShutdown("unhandledRejection", 1);
+});
+process.on("uncaughtException", (error) => {
+  Logger.error("Uncaught exception", { error: error.message, stack: error.stack });
+  void gracefulShutdown("uncaughtException", 1);
 });
 
-// Middleware
-app.use(morgan("dev"));
-app.use(cookieParser());
-app.use(cors());
-app.use(express.json());
-
-mongoose
-  .connect(mongo)
-  .then(() => {
-    console.log("Connected to Mongo DB!");
-  })
-  .catch((err) => {
-    console.log(err);
-  });
-
-// Route for rendering the index view
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-app.set("view engine", "ejs");
-app.set("views", path.join(__dirname, "views"));
-app.get("/", (req, res) => {
-  res.render("homepage", { message: "Welcome to VD Menu Managements API" });
-});
-
-// Use Swagger documentation router
-app.use("/", swaggerRouter);
-
-// Route Middleware
-app.use("/api/v1/roles", roleRouter);
-app.use("/api/v1/auth", authRouter);
-app.use("/api/v1/users", userRouter);
-app.use("/api/v1/categories", categoryRouter);
-app.use("/api/v1/articles", articleRouter);
-app.use("/api/v1/comments", commentRouter);
-app.use("/api/v1/advertisers", advertiserRouter);
-app.use("/api/v1/ads", adRouter);
-app.use("/api/v1/ads", adTrackingRouter);
-app.use("/api/v1/articles", articleTrackingRouter);
-app.use("/api/v1/saves", saveRouter);
-app.use("/api/v1/ad-placements", adPlacementRouter);
-app.use("/api/v1/like-comments", likeCommentRouter);
-app.use("/api/v1/contacts", contactRouter);
-
-app.get("/socket-io", (req, res) => {
-  sendSuccess(res, 200, "Socket.IO Server is running");
-});
-
-io.on("connection", (socket) => {
-  console.log("socket connected");
-  socket.on("disconnect", () => {
-    console.log("socket disconnected");
-  });
-
-  socket.on("message", (msg) => {
-    console.log("message: " + msg);
-    io.emit("message", msg);
-  });
-});
-
-app.use((err, req, res, next) => {
-  console.error(err.stack);
-  sendError(res, 500, "An unexpected error occurred", err);
-});
-
-httpServer.listen(port, () => {
-  console.log(`Server is running on http://localhost:${port}`);
-});
+bootstrap();

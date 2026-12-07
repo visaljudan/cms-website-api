@@ -1,215 +1,256 @@
 import jwt from "jsonwebtoken";
-import { sendError } from "./response.js";
-import User from "../models/user.model.js";
-import Role from "../models/role.model.js";
+import { getEnv } from "../config/env.js";
+import {
+  BadRequestError,
+  ForbiddenError,
+  NotFoundError,
+  UnauthorizedError,
+} from "../core/errors.js";
 import Article from "../models/article.model.js";
 import Comment from "../models/comment.model.js";
+import User from "../models/user.model.js";
+import { asyncHandler } from "./asyncHandler.js";
+import { requestContextStorage } from "./logger.js";
+import { isValidObjectId } from "./query.js";
 
-export const auth = async (req, res, next) => {
+const extractBearerToken = (req) => {
   const authHeader = req.headers.authorization;
-
   if (!authHeader || !authHeader.startsWith("Bearer ")) {
-    return sendError(res, 401, "Unauthorized, no token provided");
+    return null;
   }
+  const token = authHeader.slice(7).trim();
+  if (!token || token === "undefined" || token === "null") {
+    return null;
+  }
+  return token;
+};
 
-  const token = authHeader.trim().split(" ")[1];
+const loadAuthenticatedUser = async (token) => {
+  const env = getEnv();
+  let decoded;
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    const user = await User.findOne({
-      _id: decoded.user,
-    });
-
-    if (!user) {
-      return sendError(res, 404, "User not found!");
-    }
-
-    req.user = user;
-    next();
+    decoded = jwt.verify(token, env.jwtSecret);
   } catch (error) {
     if (error.name === "TokenExpiredError") {
-      return sendError(res, 401, "Unauthorized, token expired");
+      throw new UnauthorizedError("Unauthorized, token expired.", "TOKEN_EXPIRED");
     }
-
-    return sendError(res, 401, "Unauthorized, invalid token", error.message);
+    throw new UnauthorizedError("Unauthorized, invalid token.", "INVALID_TOKEN");
   }
+
+  const userId = decoded?.user || decoded?.sub;
+  if (!userId || !isValidObjectId(String(userId))) {
+    throw new UnauthorizedError("Unauthorized, invalid token payload.", "INVALID_TOKEN");
+  }
+
+  const user = await User.findById(userId)
+    .populate("roleId", "name slug permissions status isSystem")
+    .lean();
+
+  if (!user) {
+    throw new UnauthorizedError("Unauthorized, user not found.", "USER_NOT_FOUND");
+  }
+
+  if (user.status !== "active") {
+    throw new ForbiddenError(
+      `Account is ${user.status} and cannot access this resource.`,
+      "ACCOUNT_NOT_ACTIVE"
+    );
+  }
+
+  if (!user.roleId || typeof user.roleId !== "object") {
+    throw new ForbiddenError("Unauthorized - No valid role assigned.", "ROLE_NOT_ASSIGNED");
+  }
+
+  if (user.roleId.status !== "active") {
+    throw new ForbiddenError("Unauthorized - Assigned role is inactive.", "ROLE_INACTIVE");
+  }
+
+  return { user, role: user.roleId };
 };
 
-//General Permissions
-export const authorizeRoleAction =
-  (resource, action) => async (req, res, next) => {
-    await auth(req, res, async () => {
-      const userId = req.user?._id;
+export const hasRolePermission = (role, resource, action) => {
+  if (!role || role.status !== "active") return false;
+  if (role.slug === "admin") return true;
+  return Array.isArray(role.permissions)
+    ? role.permissions.some(
+        (perm) =>
+          perm.resource === resource && Array.isArray(perm.actions) && perm.actions.includes(action)
+      )
+    : false;
+};
 
-      // Fetch user with role
-      const user = await User.findById(userId).populate("roleId");
-      if (!user || !user.roleId) {
-        return sendError(res, 403, "Unauthorized - No role assigned");
-      }
+export const requireAuth = asyncHandler(async (req, _res, next) => {
+  const token = extractBearerToken(req);
+  if (!token) {
+    throw new UnauthorizedError("Unauthorized, no token provided.", "NO_TOKEN");
+  }
 
-      const role = await Role.findById(user.roleId);
-      if (!role) {
-        return sendError(res, 403, "Unauthorized - Invalid role");
-      }
+  const { user, role } = await loadAuthenticatedUser(token);
+  req.user = user;
+  req.role = role;
+  req.isAdmin = role.slug === "admin";
 
-      // Check if user has permission to perform the action on the resource
-      const hasPermission = role.permissions.some(
-        (perm) => perm.resource === resource && perm.actions.includes(action)
-      );
+  const ctx = requestContextStorage.getStore();
+  if (ctx) {
+    ctx.actorId = user._id.toString();
+  }
 
-      if (!hasPermission) {
-        return sendError(res, 403, "Forbidden - Insufficient permissions");
-      }
+  next();
+});
 
-      next();
-    });
-  };
+export const softAuth = asyncHandler(async (req, _res, next) => {
+  const token = extractBearerToken(req);
+  if (!token) {
+    req.user = null;
+    req.role = null;
+    req.isAdmin = false;
+    return next();
+  }
 
-//Permissions for users schema
-export const authorizeUpdateUser = async (req, res, next) => {
-  await auth(req, res, async () => {
-    const userId = req.user?._id;
-    const targetUserId = req.params.id;
+  try {
+    const { user, role } = await loadAuthenticatedUser(token);
+    req.user = user;
+    req.role = role;
+    req.isAdmin = role.slug === "admin";
 
-    const user = await User.findById(userId).populate("roleId");
-    if (!user || !user.roleId) {
-      return sendError(res, 403, "Unauthorized - No role assigned");
+    const ctx = requestContextStorage.getStore();
+    if (ctx) {
+      ctx.actorId = user._id.toString();
+    }
+  } catch {
+    req.user = null;
+    req.role = null;
+    req.isAdmin = false;
+  }
+
+  return next();
+});
+
+export const requirePermission = (resource, action) =>
+  asyncHandler(async (req, _res, next) => {
+    if (!req.user || !req.role) {
+      throw new UnauthorizedError("Unauthorized, authentication required.", "UNAUTHORIZED");
     }
 
-    const role = await Role.findById(user.roleId);
-    if (!role) {
-      return sendError(res, 403, "Unauthorized - Invalid role");
-    }
-
-    // Check permission
-    const canUpdate = role.permissions.some(
-      (perm) => perm.resource === "users" && perm.actions.includes("update")
-    );
-
-    // Allow admins to update any user, but normal users only their own profile
-    if (
-      !canUpdate ||
-      (user.roleId.slug !== "admin" && userId.toString() !== targetUserId)
-    ) {
-      return sendError(res, 403, "Forbidden - Insufficient permissions");
+    if (!hasRolePermission(req.role, resource, action)) {
+      throw new ForbiddenError("Forbidden - Insufficient permissions.", "INSUFFICIENT_PERMISSIONS");
     }
 
     next();
   });
-};
 
-// Permission for article
-export const authorizeArticle = async (req, res, next) => {
-  await auth(req, res, async () => {
-    try {
-      const userId = req.user?._id; // Authenticated user ID
-      const userRole = req.user?.roleId; // User's role ID
-      console.log(userRole);
+export const authorizeRoleAction = (resource, action) => [
+  requireAuth,
+  requirePermission(resource, action),
+];
 
-      // Fetch the article being updated
-      const { id } = req.params;
-      const article = await Article.findById(id);
-
-      if (!article) {
-        return sendError(res, 404, "Article not found.");
-      }
-
-      // Fetch user role and permissions
-      const role = await Role.findById(userRole);
-      if (!role) {
-        return sendError(res, 403, "Unauthorized - Role not found.");
-      }
-
-      // Admin and Editor can update any article
-      const isAdminOrEditor = ["admin", "editor"].includes(role.slug);
-
-      // Author can only update their own articles
-      const isAuthorOfArticle =
-        role.slug === "author" &&
-        article.userId.toString() === userId.toString();
-
-      if (isAdminOrEditor || isAuthorOfArticle) {
-        return next(); // Grant permission
-      }
-
-      return sendError(
-        res,
-        403,
-        "Forbidden - You are not allowed to update this article."
-      );
-    } catch (error) {
-      next(error);
-    }
-  });
-};
-
-// Permission for comment
-export const authorizeComment = async (req, res, next) => {
-  await auth(req, res, async () => {
-    try {
-      const userId = req.user?._id; // Authenticated user ID
-      const userRole = req.user?.roleId; // User's role ID
-
-      // Fetch the comment being updated
-      const { id } = req.params;
-      const comment = await Comment.findById(id);
-
-      if (!comment) {
-        return sendError(res, 404, "Comment not found.");
-      }
-
-      // Fetch user role and permissions
-      const role = await Role.findById(userRole);
-      if (!role) {
-        return sendError(res, 403, "Unauthorized - Role not found.");
-      }
-
-      // Admin and Editor can update or delete any comment
-      const isAdminOrEditor = ["admin", "editor"].includes(role.slug);
-
-      const isOwnerOfComment = comment.userId.toString() === userId.toString();
-
-      if (isAdminOrEditor || isOwnerOfComment) {
-        return next();
-      }
-
-      return sendError(
-        res,
-        403,
-        "Forbidden - You are not allowed to modify this comment."
-      );
-    } catch (error) {
-      next(error);
-    }
-  });
-};
-
-export const admin = async (req, res, next) => {
-  const user = req.user;
-  const role = await Role.findById(user.roleId);
-
-  if (!role) {
-    return sendError(res, 404, "Role not found");
+export const requireAdmin = asyncHandler(async (req, _res, next) => {
+  if (!req.user || !req.role) {
+    throw new UnauthorizedError("Unauthorized, authentication required.", "UNAUTHORIZED");
   }
-  if (role.slug !== "admin") {
-    return sendError(res, 403, "Access denied. Admin role required.");
+  if (req.role.slug !== "admin") {
+    throw new ForbiddenError("Access denied. Admin role required.", "ADMIN_REQUIRED");
   }
   next();
-};
+});
 
-export const ownerOrAdmin = async (req, res, next) => {
-  const user = req.user;
-  const { id } = req.params;
-  const role = await Role.findById(user.roleId);
+export const authorizeUpdateUser = [
+  requireAuth,
+  asyncHandler(async (req, _res, next) => {
+    const targetUserId = req.params.id;
+    if (!isValidObjectId(targetUserId)) {
+      throw new BadRequestError("Invalid User ID format.", "INVALID_ID");
+    }
 
-  if (!role) {
-    return sendError(res, 404, "Role not found.");
-  }
+    const isSelf = req.user._id.toString() === targetUserId;
+    const isAdmin = req.role.slug === "admin";
+    const canUpdateUsers = hasRolePermission(req.role, "users", "update");
 
-  if (role.slug === "admin" || user._id === id) {
-    return sendError(
-      res,
-      403,
-      "Access denied. You are not authorized to access this resource."
-    );
-  }
-};
+    if (isAdmin || (isSelf && canUpdateUsers) || isSelf) {
+      req.isAdmin = isAdmin;
+      return next();
+    }
+
+    throw new ForbiddenError("Forbidden - Insufficient permissions.", "INSUFFICIENT_PERMISSIONS");
+  }),
+];
+
+export const authorizeArticle = [
+  requireAuth,
+  asyncHandler(async (req, _res, next) => {
+    const { id } = req.params;
+    if (!isValidObjectId(id)) {
+      throw new BadRequestError("Invalid Article ID format.", "INVALID_ID");
+    }
+
+    const article = await Article.findById(id);
+    if (!article) {
+      throw new NotFoundError("Article not found.", "ARTICLE_NOT_FOUND");
+    }
+
+    const isAdminOrEditor = ["admin", "editor"].includes(req.role.slug);
+    const isAuthorOfArticle =
+      req.role.slug === "author" && article.userId.toString() === req.user._id.toString();
+
+    if (!isAdminOrEditor && !isAuthorOfArticle) {
+      throw new ForbiddenError(
+        "Forbidden - You are not allowed to modify this article.",
+        "FORBIDDEN_ARTICLE_ACCESS"
+      );
+    }
+
+    req.targetArticle = article;
+    next();
+  }),
+];
+
+export const authorizeComment = [
+  requireAuth,
+  asyncHandler(async (req, _res, next) => {
+    const { id } = req.params;
+    if (!isValidObjectId(id)) {
+      throw new BadRequestError("Invalid Comment ID format.", "INVALID_ID");
+    }
+
+    const comment = await Comment.findById(id);
+    if (!comment) {
+      throw new NotFoundError("Comment not found.", "COMMENT_NOT_FOUND");
+    }
+
+    const isAdminOrEditor = ["admin", "editor"].includes(req.role.slug);
+    const isOwnerOfComment = comment.userId.toString() === req.user._id.toString();
+
+    if (!isAdminOrEditor && !isOwnerOfComment) {
+      throw new ForbiddenError(
+        "Forbidden - You are not allowed to modify this comment.",
+        "FORBIDDEN_COMMENT_ACCESS"
+      );
+    }
+
+    req.targetComment = comment;
+    next();
+  }),
+];
+
+export const requireOwnerOrAdmin = [
+  requireAuth,
+  asyncHandler(async (req, _res, next) => {
+    const { id } = req.params;
+    const isAdmin = req.role.slug === "admin";
+    const isOwner = req.user._id.toString() === id;
+
+    if (!isAdmin && !isOwner) {
+      throw new ForbiddenError(
+        "Access denied. You are not authorized to access this resource.",
+        "FORBIDDEN"
+      );
+    }
+
+    next();
+  }),
+];
+
+// Backward-compatible aliases
+export const auth = requireAuth;
+export const admin = requireAdmin;
+export const ownerOrAdmin = requireOwnerOrAdmin;

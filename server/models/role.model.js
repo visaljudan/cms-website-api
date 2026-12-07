@@ -13,18 +13,30 @@ const roleSchema = new mongoose.Schema(
       unique: true,
       required: true,
       trim: true,
+      lowercase: true,
     },
     description: {
       type: String,
-      required: false,
+      default: "",
       trim: true,
     },
     permissions: [
       {
-        resource: String,
-        actions: [String],
+        resource: {
+          type: String,
+          required: true,
+          trim: true,
+        },
+        actions: {
+          type: [String],
+          default: [],
+        },
       },
     ],
+    isSystem: {
+      type: Boolean,
+      default: false,
+    },
     status: {
       type: String,
       enum: ["active", "inactive"],
@@ -34,6 +46,7 @@ const roleSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-const Role = mongoose.model("Role", roleSchema);
+roleSchema.index({ status: 1, createdAt: -1 });
 
+const Role = mongoose.model("Role", roleSchema);
 export default Role;

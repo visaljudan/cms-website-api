@@ -1,0 +1,41 @@
+# Dependencies
+node_modules/
+
+# Environment variables (keep .env.example tracked)
+.env
+.env.*
+!.env.example
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Build & Test Coverage
+dist/
+build/
+coverage/
+.nyc_output/
+.jest/
+
+# Caches & Runtime
+.cache/
+.mongodb-binaries/
+*.pid
+*.seed
+*.pid.lock
+tmp/
+temp/
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+Desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo
+*~

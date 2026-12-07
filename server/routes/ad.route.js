@@ -1,17 +1,35 @@
 import express from "express";
+import { createAd, deleteAd, getAd, getAds, updateAd } from "../controllers/ad.controller.js";
+import { validateRequest } from "../middlewares/validate.middleware.js";
 import {
-  createAd,
-  getAds,
-  getAd,
-  updateAd,
-  deleteAd,
-} from "../controllers/ad.controller.js";
+  adIdParamSchema,
+  createAdSchema,
+  getAdsSchema,
+  updateAdSchema,
+} from "../schemas/advertising.schema.js";
+import { authorizeRoleAction, softAuth } from "../utils/verify.js";
+
 const adRouter = express.Router();
 
-adRouter.post("/", createAd);
-adRouter.get("/", getAds);
-adRouter.get("/:id", getAd);
-adRouter.patch("/:id", updateAd);
-adRouter.delete("/:id", deleteAd);
+adRouter.post(
+  "/",
+  ...authorizeRoleAction("ads", "create"),
+  validateRequest(createAdSchema),
+  createAd
+);
+adRouter.get("/", softAuth, validateRequest(getAdsSchema), getAds);
+adRouter.get("/:id", softAuth, validateRequest(adIdParamSchema), getAd);
+adRouter.patch(
+  "/:id",
+  ...authorizeRoleAction("ads", "update"),
+  validateRequest(updateAdSchema),
+  updateAd
+);
+adRouter.delete(
+  "/:id",
+  ...authorizeRoleAction("ads", "delete"),
+  validateRequest(adIdParamSchema),
+  deleteAd
+);
 
 export default adRouter;

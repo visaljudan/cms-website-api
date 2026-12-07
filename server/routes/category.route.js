@@ -6,25 +6,36 @@ import {
   getCategory,
   updateCategory,
 } from "../controllers/category.controller.js";
-import { authorizeRoleAction } from "../utils/verify.js";
+import { validateRequest } from "../middlewares/validate.middleware.js";
+import {
+  categoryIdParamSchema,
+  createCategorySchema,
+  getCategoriesSchema,
+  updateCategorySchema,
+} from "../schemas/category.schema.js";
+import { authorizeRoleAction, softAuth } from "../utils/verify.js";
 
 const categoryRouter = express.Router();
 
+// Fixed trailing-space typo ("categories " -> "categories")
 categoryRouter.post(
   "/",
-  authorizeRoleAction("categories ", "create"),
+  ...authorizeRoleAction("categories", "create"),
+  validateRequest(createCategorySchema),
   createCategory
 );
-categoryRouter.get("/", getCategories);
-categoryRouter.get("/:id", getCategory);
+categoryRouter.get("/", softAuth, validateRequest(getCategoriesSchema), getCategories);
+categoryRouter.get("/:id", softAuth, validateRequest(categoryIdParamSchema), getCategory);
 categoryRouter.patch(
   "/:id",
-  authorizeRoleAction("categories", "update"),
+  ...authorizeRoleAction("categories", "update"),
+  validateRequest(updateCategorySchema),
   updateCategory
 );
 categoryRouter.delete(
   "/:id",
-  authorizeRoleAction("categories", "delete"),
+  ...authorizeRoleAction("categories", "delete"),
+  validateRequest(categoryIdParamSchema),
   deleteCategory
 );
 

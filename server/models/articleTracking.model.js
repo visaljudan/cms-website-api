@@ -14,16 +14,16 @@ const articleTrackingSchema = new mongoose.Schema(
     },
     eventType: {
       type: String,
-      enum: ["view", "share", "read"],
+      enum: ["view", "share", "read", "like"],
       required: true,
     },
     ipAddress: {
       type: String,
-      required: true,
+      default: "unknown",
     },
     userAgent: {
       type: String,
-      required: true,
+      default: "unknown",
     },
     metadata: {
       type: Object,
@@ -33,9 +33,8 @@ const articleTrackingSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-const ArticleTracking = mongoose.model(
-  "ArticleTracking",
-  articleTrackingSchema
-);
+articleTrackingSchema.index({ articleId: 1, eventType: 1, createdAt: -1 });
+articleTrackingSchema.index({ articleId: 1, eventType: 1, ipAddress: 1, createdAt: -1 });
 
+const ArticleTracking = mongoose.model("ArticleTracking", articleTrackingSchema);
 export default ArticleTracking;

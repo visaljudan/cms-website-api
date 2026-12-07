@@ -16,6 +16,7 @@ const commentSchema = new mongoose.Schema(
       type: String,
       required: true,
       trim: true,
+      maxlength: 5000,
     },
     parentId: {
       type: mongoose.Schema.Types.ObjectId,
@@ -25,11 +26,14 @@ const commentSchema = new mongoose.Schema(
     likes: {
       type: Number,
       default: 0,
+      min: 0,
     },
   },
   { timestamps: true }
 );
 
-const Comment = mongoose.model("Comment", commentSchema);
+commentSchema.index({ articleId: 1, parentId: 1, createdAt: -1 });
+commentSchema.index({ userId: 1, createdAt: -1 });
 
+const Comment = mongoose.model("Comment", commentSchema);
 export default Comment;
