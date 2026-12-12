@@ -16,6 +16,8 @@ const envSchema = z
     FIREBASE_PROJECT_ID: z.string().optional().default(""),
     SWAGGER_USER: z.string().optional().default(""),
     SWAGGER_PASS: z.string().optional().default(""),
+    ANALYTICS_RETENTION_DAYS: z.coerce.number().int().min(7).max(365).default(90),
+    ANALYTICS_IP_SALT: z.string().optional().default(""),
   })
   .superRefine((data, ctx) => {
     if (data.NODE_ENV !== "test" && !data.MONGO) {
@@ -75,6 +77,8 @@ export const loadEnv = (source = process.env) => {
     firebaseProjectId: data.FIREBASE_PROJECT_ID,
     swaggerUser: data.SWAGGER_USER,
     swaggerPass: data.SWAGGER_PASS,
+    analyticsRetentionDays: data.ANALYTICS_RETENTION_DAYS,
+    analyticsIpSalt: data.ANALYTICS_IP_SALT,
   };
 };
 

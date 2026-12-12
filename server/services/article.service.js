@@ -216,7 +216,17 @@ export const getArticleByIdOrNumber = async (idOrNumber, actor = null) => {
     }
   }
 
-  return toArticleDto(article);
+  const dto = toArticleDto(article);
+  if (actor?.userId) {
+    const liked = await ArticleTracking.exists({
+      articleId: article._id,
+      eventType: "like",
+      userId: actor.userId,
+    });
+    return { ...dto, likedByMe: Boolean(liked) };
+  }
+
+  return { ...dto, likedByMe: false };
 };
 
 export const updateArticleRecord = async (article, payload) => {

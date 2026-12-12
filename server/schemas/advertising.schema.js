@@ -129,6 +129,7 @@ export const trackAdEventSchema = {
   body: z.object({
     adId: objectIdSchema,
     eventType: z.enum(["impression", "click"]),
+    sessionId: z.string().trim().min(8).max(128).optional(),
   }),
 };
 

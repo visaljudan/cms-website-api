@@ -9,12 +9,13 @@ export const trackArticleEvent = asyncHandler(async (req, res) => {
     userAgent: req.headers["user-agent"] || "unknown",
   });
 
-  return sendSuccess(
-    res,
-    result.tracked ? 201 : 200,
-    result.tracked ? "Article event tracked successfully" : "Article event deduplicated",
-    result
-  );
+  const message = result.tracked
+    ? "Article event tracked successfully"
+    : result.filtered
+      ? "Article event filtered"
+      : "Article event deduplicated";
+
+  return sendSuccess(res, result.tracked ? 201 : 200, message, result);
 });
 
 export const getArticleStats = asyncHandler(async (req, res) => {

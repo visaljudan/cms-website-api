@@ -16,6 +16,7 @@ import adRouter from "./routes/ad.route.js";
 import adPlacementRouter from "./routes/adPlacement.route.js";
 import adTrackingRouter from "./routes/adTracking.route.js";
 import advertiserRouter from "./routes/advertiser.route.js";
+import analyticsRouter from "./routes/analytics.route.js";
 import articleRouter from "./routes/article.route.js";
 import articleTrackingRouter from "./routes/articleTracking.route.js";
 import authRouter from "./routes/auth.route.js";
@@ -100,6 +101,7 @@ export const createApp = () => {
   app.use("/api/v1/ad-placements", adPlacementRouter);
   app.use("/api/v1/like-comments", likeCommentRouter);
   app.use("/api/v1/contacts", contactRouter);
+  app.use("/api/v1/analytics", analyticsRouter);
 
   // 404 & global error handler
   app.use(notFoundHandler);

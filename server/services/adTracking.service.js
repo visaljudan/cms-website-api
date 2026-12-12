@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 import { BadRequestError, NotFoundError } from "../core/errors.js";
 import Ad from "../models/ad.model.js";
 import AdTracking from "../models/adTracking.model.js";
+import { hashIpAddress, isBotUserAgent } from "../utils/analytics.util.js";
 
 const AD_DEDUP_WINDOW_MS = {
   impression: 5 * 60 * 1000, // 5 minutes
@@ -9,9 +10,13 @@ const AD_DEDUP_WINDOW_MS = {
 };
 
 export const recordAdEvent = async (
-  { adId, eventType },
+  { adId, eventType, sessionId = null },
   { userId = null, ipAddress = "unknown", userAgent = "unknown" } = {}
 ) => {
+  if (isBotUserAgent(userAgent)) {
+    return { tracked: false, deduplicated: false, filtered: true };
+  }
+
   const ad = await Ad.findById(adId).select("_id status startDate endDate").lean();
   if (!ad) {
     throw new NotFoundError("Ad not found.", "AD_NOT_FOUND");
@@ -25,15 +30,15 @@ export const recordAdEvent = async (
     );
   }
 
+  const ipHash = hashIpAddress(ipAddress);
   const windowMs = AD_DEDUP_WINDOW_MS[eventType] || 60 * 1000;
   const cutoff = new Date(Date.now() - windowMs);
 
-  const duplicate = await AdTracking.exists({
-    adId,
-    eventType,
-    ipAddress,
-    createdAt: { $gte: cutoff },
-  });
+  const duplicateQuery = sessionId
+    ? { adId, eventType, sessionId, createdAt: { $gte: cutoff } }
+    : { adId, eventType, ipHash, createdAt: { $gte: cutoff } };
+
+  const duplicate = await AdTracking.exists(duplicateQuery);
 
   if (duplicate) {
     return { tracked: false, deduplicated: true };
@@ -42,9 +47,10 @@ export const recordAdEvent = async (
   await AdTracking.create({
     adId,
     userId,
+    sessionId: sessionId || null,
     eventType,
-    ipAddress,
-    userAgent: userAgent || "unknown",
+    ipHash,
+    userAgent: String(userAgent || "unknown").slice(0, 250),
   });
 
   const counterField = eventType === "click" ? "clicks" : "impressions";
@@ -71,11 +77,14 @@ export const fetchAdStats = async (adId) => {
     if (row._id === "click") clicks = row.count;
   }
 
-  const ctr = impressions > 0 ? Number(((clicks / impressions) * 100).toFixed(2)) : 0;
+  const totalImpressions = Math.max(impressions, ad.impressions ?? 0);
+  const totalClicks = Math.max(clicks, ad.clicks ?? 0);
+  const ctr =
+    totalImpressions > 0 ? Number(((totalClicks / totalImpressions) * 100).toFixed(2)) : 0;
 
   return {
-    impressions,
-    clicks,
+    impressions: totalImpressions,
+    clicks: totalClicks,
     ctr,
   };
 };

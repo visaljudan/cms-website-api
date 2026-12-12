@@ -1,12 +1,17 @@
 import rateLimit from "express-rate-limit";
 
-const createLimiter = ({ windowMs, max, message }) =>
+const createLimiter = ({ windowMs, max, message, skip }) =>
   rateLimit({
     windowMs,
     max,
     standardHeaders: true,
     legacyHeaders: false,
-    skip: () => process.env.NODE_ENV === "test" && process.env.ENABLE_TEST_RATE_LIMIT !== "true",
+    skip: (req) => {
+      if (process.env.NODE_ENV === "test" && process.env.ENABLE_TEST_RATE_LIMIT !== "true") {
+        return true;
+      }
+      return typeof skip === "function" ? skip(req) : false;
+    },
     handler: (_req, res) => {
       res.status(429).json({
         success: false,
@@ -22,6 +27,7 @@ export const generalLimiter = createLimiter({
   windowMs: 15 * 60 * 1000,
   max: 300,
   message: "Too many requests from this IP, please try again later.",
+  skip: (req) => req.path === "/v1/analytics/collect",
 });
 
 export const authLimiter = createLimiter({
@@ -40,4 +46,10 @@ export const trackingLimiter = createLimiter({
   windowMs: 60 * 1000,
   max: 120,
   message: "Too many tracking events, please slow down.",
+});
+
+export const analyticsLimiter = createLimiter({
+  windowMs: 60 * 1000,
+  max: 300,
+  message: "Too many analytics events, please slow down.",
 });

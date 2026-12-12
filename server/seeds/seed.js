@@ -35,6 +35,7 @@ const BASE_ROLES = [
       { resource: "ads", actions: ["create", "read", "update", "delete"] },
       { resource: "adPlacements", actions: ["create", "read", "update", "delete"] },
       { resource: "contacts", actions: ["create", "read", "update", "delete"] },
+      { resource: "analytics", actions: ["read"] },
     ],
   },
   {
@@ -47,6 +48,7 @@ const BASE_ROLES = [
       { resource: "categories", actions: ["create", "read", "update"] },
       { resource: "articles", actions: ["create", "read", "update", "delete"] },
       { resource: "comments", actions: ["create", "read", "update", "delete"] },
+      { resource: "analytics", actions: ["read"] },
     ],
   },
   {

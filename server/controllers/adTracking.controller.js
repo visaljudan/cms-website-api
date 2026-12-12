@@ -9,12 +9,13 @@ export const trackAdEvent = asyncHandler(async (req, res) => {
     userAgent: req.headers["user-agent"] || "unknown",
   });
 
-  return sendSuccess(
-    res,
-    result.tracked ? 201 : 200,
-    result.tracked ? "Ad event tracked successfully" : "Ad event deduplicated",
-    result
-  );
+  const message = result.tracked
+    ? "Ad event tracked successfully"
+    : result.filtered
+      ? "Ad event filtered"
+      : "Ad event deduplicated";
+
+  return sendSuccess(res, result.tracked ? 201 : 200, message, result);
 });
 
 export const getAdStats = asyncHandler(async (req, res) => {

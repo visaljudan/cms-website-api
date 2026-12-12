@@ -61,7 +61,16 @@ export const trackArticleEventSchema = {
   body: z.object({
     articleId: objectIdSchema,
     eventType: z.enum(["view", "share", "read", "like"]),
-    metadata: z.record(z.unknown()).optional().default({}),
+    sessionId: z.string().trim().min(8).max(128).optional(),
+    metadata: z
+      .object({
+        timeSpentMs: z.number().min(0).max(3_600_000).optional(),
+        scrollDepth: z.number().min(0).max(100).optional(),
+        shareChannel: z.string().trim().max(40).optional(),
+      })
+      .strict()
+      .optional()
+      .default({}),
   }),
 };
 
