@@ -18,6 +18,9 @@ const envSchema = z
     SWAGGER_PASS: z.string().optional().default(""),
     ANALYTICS_RETENTION_DAYS: z.coerce.number().int().min(7).max(365).default(90),
     ANALYTICS_IP_SALT: z.string().optional().default(""),
+    IMAGEKIT_PUBLIC_KEY: z.string().optional().default(""),
+    IMAGEKIT_PRIVATE_KEY: z.string().optional().default(""),
+    IMAGEKIT_URL_ENDPOINT: z.string().optional().default(""),
   })
   .superRefine((data, ctx) => {
     if (data.NODE_ENV !== "test" && !data.MONGO) {
@@ -79,6 +82,9 @@ export const loadEnv = (source = process.env) => {
     swaggerPass: data.SWAGGER_PASS,
     analyticsRetentionDays: data.ANALYTICS_RETENTION_DAYS,
     analyticsIpSalt: data.ANALYTICS_IP_SALT,
+    imageKitPublicKey: data.IMAGEKIT_PUBLIC_KEY.trim(),
+    imageKitPrivateKey: data.IMAGEKIT_PRIVATE_KEY.trim(),
+    imageKitUrlEndpoint: data.IMAGEKIT_URL_ENDPOINT.trim().replace(/\/+$/, ""),
   };
 };
 

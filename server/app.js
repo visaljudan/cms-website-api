@@ -24,6 +24,7 @@ import categoryRouter from "./routes/category.route.js";
 import commentRouter from "./routes/comment.route.js";
 import contactRouter from "./routes/contact.route.js";
 import likeCommentRouter from "./routes/likeComment.route.js";
+import mediaRouter from "./routes/media.route.js";
 import roleRouter from "./routes/role.route.js";
 import saveRouter from "./routes/save.route.js";
 import userRouter from "./routes/user.route.js";
@@ -102,6 +103,7 @@ export const createApp = () => {
   app.use("/api/v1/like-comments", likeCommentRouter);
   app.use("/api/v1/contacts", contactRouter);
   app.use("/api/v1/analytics", analyticsRouter);
+  app.use("/api/v1/media", mediaRouter);
 
   // 404 & global error handler
   app.use(notFoundHandler);

@@ -45,6 +45,11 @@ const articleSchema = new mongoose.Schema(
       required: true,
       trim: true,
     },
+    thumbnailFileId: {
+      type: String,
+      default: null,
+      trim: true,
+    },
     views: {
       type: Number,
       default: 0,

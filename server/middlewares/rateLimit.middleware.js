@@ -53,3 +53,9 @@ export const analyticsLimiter = createLimiter({
   max: 300,
   message: "Too many analytics events, please slow down.",
 });
+
+export const uploadLimiter = createLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 40,
+  message: "Too many media upload requests, please try again later.",
+});

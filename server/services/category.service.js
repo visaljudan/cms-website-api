@@ -5,10 +5,11 @@ import Article from "../models/article.model.js";
 import Category from "../models/category.model.js";
 import { buildPagination, buildSort, escapeRegex } from "../utils/query.js";
 import { emitCategoryEvent } from "../utils/socketioFunctions.js";
+import { deleteImageKitFileSafe } from "./media.service.js";
 
 const ALLOWED_SORT_FIELDS = ["createdAt", "updatedAt", "name", "slug", "totalArticle", "status"];
 
-export const createCategoryRecord = async ({ name, description, image, status }) => {
+export const createCategoryRecord = async ({ name, description, image, imageFileId, status }) => {
   const escapedName = escapeRegex(name);
   const existingName = await Category.exists({
     name: { $regex: new RegExp(`^${escapedName}$`, "i") },
@@ -35,6 +36,7 @@ export const createCategoryRecord = async ({ name, description, image, status })
     slug,
     description: description || "",
     image,
+    imageFileId: imageFileId || null,
     status: status || "active",
   });
 
@@ -88,11 +90,13 @@ export const getCategoryById = async (id, { canViewInactive = false } = {}) => {
   return toCategoryDto(category);
 };
 
-export const updateCategoryById = async (id, { name, description, image, status }) => {
+export const updateCategoryById = async (id, { name, description, image, imageFileId, status }) => {
   const category = await Category.findById(id);
   if (!category) {
     throw new NotFoundError("Category not found.", "CATEGORY_NOT_FOUND");
   }
+  const previousImage = category.image;
+  const previousImageFileId = category.imageFileId || null;
 
   if (name !== undefined && name !== category.name) {
     const escapedName = escapeRegex(name);
@@ -123,9 +127,18 @@ export const updateCategoryById = async (id, { name, description, image, status 
 
   if (description !== undefined) category.description = description;
   if (image !== undefined) category.image = image;
+  if (imageFileId !== undefined) {
+    category.imageFileId = imageFileId || null;
+  } else if (image !== undefined && image !== previousImage) {
+    category.imageFileId = null;
+  }
   if (status !== undefined) category.status = status;
 
   await category.save();
+
+  if (previousImageFileId && previousImageFileId !== (category.imageFileId || null)) {
+    await deleteImageKitFileSafe(previousImageFileId);
+  }
   const dto = toCategoryDto(category);
   emitCategoryEvent("categoryUpdated", dto, dto.status === "active");
   return dto;
@@ -146,5 +159,8 @@ export const deleteCategoryById = async (id) => {
   }
 
   await Category.findByIdAndDelete(id);
+  if (category.imageFileId) {
+    await deleteImageKitFileSafe(category.imageFileId);
+  }
   emitCategoryEvent("categoryDeleted", id, true);
 };

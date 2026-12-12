@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { objectIdSchema, paginationQuerySchema, safeUrlSchema } from "../utils/query.js";
+import { mediaFileIdSchema } from "./media.schema.js";
 
 const articleStatuses = ["draft", "published", "archived"];
 
@@ -11,6 +12,7 @@ export const createArticleSchema = {
     excerpt: z.string({ required_error: "Excerpt is required." }).trim().min(1).max(1000),
     tags: z.array(z.string().trim().min(1).max(50)).min(1, "At least one tag is required.").max(20),
     thumbnail: safeUrlSchema,
+    thumbnailFileId: mediaFileIdSchema.nullable().optional(),
     status: z.enum(articleStatuses).optional().default("draft"),
     isFeatured: z.boolean().optional().default(false),
   }),
@@ -52,6 +54,7 @@ export const updateArticleSchema = {
     excerpt: z.string().trim().min(1).max(1000).optional(),
     tags: z.array(z.string().trim().min(1).max(50)).min(1).max(20).optional(),
     thumbnail: safeUrlSchema.optional(),
+    thumbnailFileId: mediaFileIdSchema.nullable().optional(),
     status: z.enum(articleStatuses).optional(),
     isFeatured: z.boolean().optional(),
   }),

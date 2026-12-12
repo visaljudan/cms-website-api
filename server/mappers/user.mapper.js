@@ -7,6 +7,7 @@ export const toUserDto = (userDoc) => {
     username: doc.username,
     email: doc.email,
     avatar: doc.avatar,
+    avatarFileId: doc.avatarFileId || null,
     cover: doc.cover || "",
     bio: doc.bio || "",
     totalArticle: doc.totalArticle ?? 0,

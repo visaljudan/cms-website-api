@@ -25,6 +25,11 @@ const categorySchema = new mongoose.Schema(
       required: true,
       trim: true,
     },
+    imageFileId: {
+      type: String,
+      default: null,
+      trim: true,
+    },
     totalArticle: {
       type: Number,
       default: 0,

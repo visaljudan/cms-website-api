@@ -9,6 +9,7 @@ import Save from "../models/save.model.js";
 import User from "../models/user.model.js";
 import { buildPagination, buildSort, escapeRegex } from "../utils/query.js";
 import { emitUserEvent } from "../utils/socketioFunctions.js";
+import { deleteImageKitFileSafe } from "./media.service.js";
 
 const ALLOWED_SORT_FIELDS = [
   "createdAt",
@@ -28,6 +29,7 @@ export const createUserRecord = async ({
   email,
   password,
   avatar,
+  avatarFileId,
   cover,
   bio,
   roleId,
@@ -66,6 +68,7 @@ export const createUserRecord = async ({
     email,
     password: hashedPassword,
     avatar: avatar || DEFAULT_AVATAR,
+    avatarFileId: avatarFileId || null,
     cover: cover || "",
     bio: bio || "",
     roleId: resolvedRoleId,
@@ -233,7 +236,15 @@ export const updateUserById = async (id, payload, { actorId, isAdmin }) => {
     user.email = payload.email;
   }
 
+  const previousAvatar = user.avatar;
+  const previousAvatarFileId = user.avatarFileId || null;
+
   if (payload.avatar !== undefined) user.avatar = payload.avatar;
+  if (payload.avatarFileId !== undefined) {
+    user.avatarFileId = payload.avatarFileId || null;
+  } else if (payload.avatar !== undefined && payload.avatar !== previousAvatar) {
+    user.avatarFileId = null;
+  }
   if (payload.cover !== undefined) user.cover = payload.cover;
   if (payload.bio !== undefined) user.bio = payload.bio;
 
@@ -269,6 +280,10 @@ export const updateUserById = async (id, payload, { actorId, isAdmin }) => {
   }
 
   await user.save();
+
+  if (previousAvatarFileId && previousAvatarFileId !== (user.avatarFileId || null)) {
+    await deleteImageKitFileSafe(previousAvatarFileId);
+  }
 
   if (shouldRevokeSessions) {
     await RefreshToken.updateMany(
@@ -311,6 +326,10 @@ export const deleteUserById = async (id, { actorId }) => {
     LikeComment.deleteMany({ userId: id }),
     User.findByIdAndDelete(id),
   ]);
+
+  if (user.avatarFileId) {
+    await deleteImageKitFileSafe(user.avatarFileId);
+  }
 
   emitUserEvent("userDeleted", { _id: id }, id);
 };

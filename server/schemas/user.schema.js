@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { objectIdSchema, paginationQuerySchema, safeUrlSchema } from "../utils/query.js";
+import { mediaFileIdSchema } from "./media.schema.js";
 
 const userStatuses = ["active", "inactive", "pending", "suspended", "banned", "deleted"];
 
@@ -26,6 +27,7 @@ export const createUserSchema = {
       .min(8, "Password must be at least 8 characters long.")
       .max(128),
     avatar: safeUrlSchema.optional(),
+    avatarFileId: mediaFileIdSchema.nullable().optional(),
     cover: safeUrlSchema.or(z.literal("")).optional(),
     bio: z.string().trim().max(1000).optional(),
     roleId: objectIdSchema.optional(),
@@ -69,6 +71,7 @@ export const updateUserSchema = {
       .optional(),
     email: z.string().trim().toLowerCase().email("Invalid email format.").optional(),
     avatar: safeUrlSchema.optional(),
+    avatarFileId: mediaFileIdSchema.nullable().optional(),
     cover: safeUrlSchema.or(z.literal("")).optional(),
     bio: z.string().trim().max(1000).optional(),
     password: z.string().min(8, "Password must be at least 8 characters long.").max(128).optional(),

@@ -6,6 +6,7 @@ import AdTracking from "../models/adTracking.model.js";
 import Advertiser from "../models/advertiser.model.js";
 import { buildPagination, buildSort, escapeRegex } from "../utils/query.js";
 import { emitAdEvent } from "../utils/socketioFunctions.js";
+import { deleteImageKitFileSafe } from "./media.service.js";
 
 const ALLOWED_SORT_FIELDS = [
   "createdAt",
@@ -173,10 +174,14 @@ export const updateAdById = async (id, payload) => {
     throw new BadRequestError("endDate must be later than startDate.", "INVALID_DATE_RANGE");
   }
 
+  const previousImage = ad.image;
+  const previousImageFileId = ad.imageFileId || null;
+
   const scalarFields = [
     "title",
     "description",
     "image",
+    "imageFileId",
     "targetUrl",
     "type",
     "placement",
@@ -190,8 +195,19 @@ export const updateAdById = async (id, payload) => {
       ad[field] = payload[field];
     }
   }
+  if (
+    payload.image !== undefined &&
+    payload.image !== previousImage &&
+    payload.imageFileId === undefined
+  ) {
+    ad.imageFileId = null;
+  }
 
   await ad.save();
+
+  if (previousImageFileId && previousImageFileId !== (ad.imageFileId || null)) {
+    await deleteImageKitFileSafe(previousImageFileId);
+  }
 
   const populated = await Ad.findById(ad._id)
     .populate("advertiserId", ADVERTISER_ADMIN_FIELDS)
@@ -211,5 +227,8 @@ export const deleteAdById = async (id) => {
   }
 
   await AdTracking.deleteMany({ adId: id });
+  if (deleted.imageFileId) {
+    await deleteImageKitFileSafe(deleted.imageFileId);
+  }
   emitAdEvent("adDeleted", id, id);
 };

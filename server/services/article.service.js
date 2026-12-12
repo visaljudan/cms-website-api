@@ -10,6 +10,7 @@ import Save from "../models/save.model.js";
 import User from "../models/user.model.js";
 import { buildPagination, buildSort, escapeRegex, isValidObjectId } from "../utils/query.js";
 import { emitArticleEvent } from "../utils/socketioFunctions.js";
+import { deleteImageKitFileSafe } from "./media.service.js";
 
 const ALLOWED_SORT_FIELDS = [
   "createdAt",
@@ -33,7 +34,17 @@ const getNextArticleId = async () => {
 };
 
 export const createArticleRecord = async (payload, actor) => {
-  const { categoryId, title, content, excerpt, tags, thumbnail, status, isFeatured } = payload;
+  const {
+    categoryId,
+    title,
+    content,
+    excerpt,
+    tags,
+    thumbnail,
+    thumbnailFileId,
+    status,
+    isFeatured,
+  } = payload;
 
   const category = await Category.findById(categoryId).select("_id").lean();
   if (!category) {
@@ -52,6 +63,7 @@ export const createArticleRecord = async (payload, actor) => {
     excerpt,
     tags,
     thumbnail,
+    thumbnailFileId: thumbnailFileId || null,
     status: articleStatus,
     isFeatured: Boolean(isFeatured),
     publishedAt: articleStatus === "published" ? new Date() : null,
@@ -230,9 +242,21 @@ export const getArticleByIdOrNumber = async (idOrNumber, actor = null) => {
 };
 
 export const updateArticleRecord = async (article, payload) => {
-  const { categoryId, title, content, excerpt, tags, thumbnail, status, isFeatured } = payload;
+  const {
+    categoryId,
+    title,
+    content,
+    excerpt,
+    tags,
+    thumbnail,
+    thumbnailFileId,
+    status,
+    isFeatured,
+  } = payload;
 
   const previousCategoryId = article.categoryId.toString();
+  const previousThumbnail = article.thumbnail;
+  const previousThumbnailFileId = article.thumbnailFileId || null;
   let categoryChanged = false;
 
   if (categoryId !== undefined && categoryId !== previousCategoryId) {
@@ -249,6 +273,11 @@ export const updateArticleRecord = async (article, payload) => {
   if (excerpt !== undefined) article.excerpt = excerpt;
   if (tags !== undefined) article.tags = tags;
   if (thumbnail !== undefined) article.thumbnail = thumbnail;
+  if (thumbnailFileId !== undefined) {
+    article.thumbnailFileId = thumbnailFileId || null;
+  } else if (thumbnail !== undefined && thumbnail !== previousThumbnail) {
+    article.thumbnailFileId = null;
+  }
   if (typeof isFeatured === "boolean") article.isFeatured = isFeatured;
 
   if (status !== undefined) {
@@ -259,6 +288,10 @@ export const updateArticleRecord = async (article, payload) => {
   }
 
   await article.save();
+
+  if (previousThumbnailFileId && previousThumbnailFileId !== (article.thumbnailFileId || null)) {
+    await deleteImageKitFileSafe(previousThumbnailFileId);
+  }
 
   if (categoryChanged) {
     await Promise.all([
@@ -302,6 +335,10 @@ export const deleteArticleRecord = async (article) => {
     Save.deleteMany({ articleId }),
     ArticleTracking.deleteMany({ articleId }),
   ]);
+
+  if (article.thumbnailFileId) {
+    await deleteImageKitFileSafe(article.thumbnailFileId);
+  }
 
   emitArticleEvent("articleDeleted", articleId.toString(), true);
 };

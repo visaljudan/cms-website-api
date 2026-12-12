@@ -34,6 +34,11 @@ const userSchema = new mongoose.Schema(
       required: true,
       trim: true,
     },
+    avatarFileId: {
+      type: String,
+      default: null,
+      trim: true,
+    },
     cover: {
       type: String,
       default: "",

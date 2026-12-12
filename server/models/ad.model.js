@@ -27,6 +27,11 @@ const adSchema = new mongoose.Schema(
       required: true,
       trim: true,
     },
+    imageFileId: {
+      type: String,
+      default: null,
+      trim: true,
+    },
     targetUrl: {
       type: String,
       required: true,

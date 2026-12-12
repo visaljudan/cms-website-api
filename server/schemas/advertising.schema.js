@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { objectIdSchema, paginationQuerySchema, safeUrlSchema } from "../utils/query.js";
+import { mediaFileIdSchema } from "./media.schema.js";
 
 const adTypes = ["banner", "video", "popup", "native"];
 const adPlacements = ["header", "sidebar", "footer", "article", "popup"];
@@ -76,6 +77,7 @@ export const createAdSchema = {
       title: z.string({ required_error: "Title is required." }).trim().min(1).max(200),
       description: z.string().trim().max(1000).optional().default(""),
       image: safeUrlSchema,
+      imageFileId: mediaFileIdSchema.nullable().optional(),
       targetUrl: safeUrlSchema,
       type: z.enum(adTypes),
       placement: z.enum(adPlacements),
@@ -98,6 +100,7 @@ export const updateAdSchema = {
     title: z.string().trim().min(1).max(200).optional(),
     description: z.string().trim().max(1000).optional(),
     image: safeUrlSchema.optional(),
+    imageFileId: mediaFileIdSchema.nullable().optional(),
     targetUrl: safeUrlSchema.optional(),
     type: z.enum(adTypes).optional(),
     placement: z.enum(adPlacements).optional(),

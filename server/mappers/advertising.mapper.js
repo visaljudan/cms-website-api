@@ -37,6 +37,7 @@ export const toAdDto = (adDoc) => {
     title: doc.title,
     description: doc.description || "",
     image: doc.image,
+    imageFileId: doc.imageFileId || null,
     targetUrl: doc.targetUrl,
     type: doc.type,
     placement: doc.placement,
